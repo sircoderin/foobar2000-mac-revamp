@@ -7,7 +7,7 @@ SCRIPT="$HERE/../migrate_from_fork.sh"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 export FB2K_PROFILE="$T/profile"
-export APP_SUPPORT="$T/appsupport"
+export APP_SUPPORT="$T/q'uote dir/Application Support"
 export CACHES="$T/caches"
 # Never match a real foobar2000 that may be running on the dev machine.
 export FOOBAR_PROCESS="fb2k-migration-test-not-running"
@@ -22,6 +22,7 @@ for t in "config INTEGER" "configStrings TEXT" "configInts INTEGER" "configBlobs
   set -- $t
   sqlite3 "$DB" "CREATE TABLE $1 ( name TEXT UNIQUE PRIMARY KEY NOT NULL, value $2);"
 done
+APP_Q="$(printf '%s' "$APP_SUPPORT" | sed "s/'/''/g")"
 sqlite3 "$DB" <<SQL
 INSERT INTO configInts VALUES('foo_jl_shellvanced.sidebar_width',240);
 INSERT INTO configStrings VALUES('foo_jl_playvanced.resume_state','state-abc');
@@ -29,6 +30,7 @@ INSERT INTO configStrings VALUES('foo_jl_milkvanced.last_preset','$FB2K_PROFILE/
 INSERT INTO configStrings VALUES('foo_jl_bandcamp.wishlist_profile','x');
 INSERT INTO configInts VALUES('foo_player_bar.spectrum_opacity',7);
 INSERT INTO configInts VALUES('foo_jl_playvanced.spectrum_opacity',3);
+INSERT INTO configStrings VALUES('foo_jl_playvanced.shell_dir','$APP_Q/foo_jl_shellvanced/f.txt');
 INSERT INTO configStrings VALUES('foo_jl_queue_manager.saved_paths','q1');
 SQL
 printf 'splitter horizontal\n  ShellVanced\n playvanced\n  milkvanced opacity=50\n' > "$FB2K_PROFILE/UI-Layout.txt"
@@ -47,7 +49,7 @@ q() { sqlite3 "$DB" "$1"; }
 BEFORE_DUMP="$(dump)"
 BEFORE_DUMP_FILE="$T/before.dump"; echo "$BEFORE_DUMP" > "$BEFORE_DUMP_FILE"
 OLD_ROWS="$(sqlite3 "$DB" "SELECT 'a',name,value FROM configInts UNION ALL SELECT 's',name,value FROM configStrings WHERE name LIKE 'foo_jl_%' ORDER BY 1,2")"
-OLD_TREE_SUM="$(cd "$T" && find appsupport/foo_jl_* caches/foo_jl_* profile/milkvanced-presets profile/milkvanced-shown.bin -type f | sort | xargs cat | shasum)"
+OLD_TREE_SUM="$(cd "$T" && find "q'uote dir/Application Support"/foo_jl_* caches/foo_jl_* profile/milkvanced-presets profile/milkvanced-shown.bin -type f -print0 | sort -z | xargs -0 cat | shasum)"
 
 FAILS=0
 check() { # name, cmd...
@@ -59,9 +61,16 @@ check() { # name, cmd...
 refuses_while_running_fn() {
   [ -f "$SCRIPT" ] || return 1
   local out; out="$(FOOBAR_PROCESS="$RUNNING_PROC" bash "$SCRIPT" --skip-keychain --skip-install 2>&1)"; local rc=$?
-  [ $rc -ne 0 ] && [ "$(dump)" = "$BEFORE_DUMP" ] && [ ! -d "$FB2K_PROFILE/user-components-disabled" ]
+  [ $rc -ne 0 ] && ! ls "$FB2K_PROFILE"/*.pre-rename-* >/dev/null 2>&1 && [ "$(dump)" = "$BEFORE_DUMP" ] && [ ! -d "$FB2K_PROFILE/user-components-disabled" ]
 }
 check refuses_while_running refuses_while_running_fn
+
+profile_override_needs_skip_install() {
+  [ -f "$SCRIPT" ] || return 1
+  bash "$SCRIPT" --skip-keychain >/dev/null 2>&1 && return 1
+  ! ls "$FB2K_PROFILE"/*.pre-rename-* >/dev/null 2>&1 && [ "$(dump)" = "$BEFORE_DUMP" ] && [ ! -d "$FB2K_PROFILE/user-components-disabled" ]
+}
+check profile_override_needs_skip_install profile_override_needs_skip_install
 
 bash "$SCRIPT" --skip-keychain --skip-install > "$T/run.out" 2>&1
 RUN_RC=$?
@@ -94,13 +103,16 @@ folders_copied() {
   [ "$(cat "$FB2K_PROFILE/milkdrop-presets/a.milk")" = preset ] &&
   [ "$(cat "$FB2K_PROFILE/milkdrop-shown.bin")" = shown ]
 }
+cross_prefix_path_rewritten() {
+  [ "$(q "SELECT value FROM configStrings WHERE name='foo_player_bar.shell_dir'")" = "$APP_SUPPORT/foo_library_shell/f.txt" ]
+}
 old_data_untouched() {
   local rows; rows="$(sqlite3 "$DB" "SELECT 'a',name,value FROM configInts WHERE name LIKE 'foo_jl_%' UNION ALL SELECT 's',name,value FROM configStrings WHERE name LIKE 'foo_jl_%' ORDER BY 1,2")"
   # every original old row must still be present
   local line; while IFS= read -r line; do
     printf '%s\n' "$rows" | grep -qxF -- "$line" || return 1
   done <<< "$(printf '%s\n' "$OLD_ROWS" | grep 'foo_jl_')"
-  local sum; sum="$(cd "$T" && find appsupport/foo_jl_* caches/foo_jl_* profile/milkvanced-presets profile/milkvanced-shown.bin -type f | sort | xargs cat | shasum)"
+  local sum; sum="$(cd "$T" && find "q'uote dir/Application Support"/foo_jl_* caches/foo_jl_* profile/milkvanced-presets profile/milkvanced-shown.bin -type f -print0 | sort -z | xargs -0 cat | shasum)"
   # sum is over old paths; new paths are not included in the find list
   [ "$sum" = "$OLD_TREE_SUM" ]
 }
@@ -122,7 +134,7 @@ rerun_keeps_newer_values() {
 
 for f in settings_copied existing_new_key_kept preset_path_rewritten queue_manager_untouched \
   layout_names_rewritten_keep_indent_and_params folders_copied old_data_untouched backups_made \
-  old_components_moved rerun_keeps_newer_values; do
+  cross_prefix_path_rewritten old_components_moved rerun_keeps_newer_values; do
   check "$f" "$f"
 done
 

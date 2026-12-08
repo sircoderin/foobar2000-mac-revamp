@@ -32,9 +32,14 @@ TABLES="config configStrings configInts configReals configBlobs"
 
 DB="$FB2K_PROFILE/config.sqlite"
 LAYOUT="$FB2K_PROFILE/UI-Layout.txt"
-STAMP="$(date +%Y%m%d-%H%M%S)"
+STAMP="$(date +%Y%m%d-%H%M%S)-$$"
 SUMMARY=""
 KEYCHAIN_FAILURES=""
+BACKUPS=()        # "original|backup" pairs
+COPIED_OLD=()     # old paths that were copied (for the cleanup command)
+MOVED_COMPS=()    # old component names moved aside
+FORK_DEST=""      # set only when the folder was created
+STARTED=0         # set once the first change is about to happen
 
 note() { SUMMARY="$SUMMARY
   $1"; }
@@ -43,6 +48,9 @@ sqlq() { printf '%s' "$1" | sed "s/'/''/g"; }
 preflight() {
   if pgrep -x "$FOOBAR_PROCESS" >/dev/null 2>&1; then
     echo "ERROR: $FOOBAR_PROCESS is running. Quit it first." >&2; exit 1
+  fi
+  if [ "$SKIP_INSTALL" -eq 0 ] && [ "$FB2K_PROFILE" != "$HOME/Library/foobar2000-v2" ]; then
+    echo "ERROR: FB2K_PROFILE is not the default; install.sh writes to the real profile. Use --skip-install." >&2; exit 1
   fi
   command -v sqlite3 >/dev/null 2>&1 || { echo "ERROR: sqlite3 not found." >&2; exit 1; }
   [ -f "$DB" ] || { echo "ERROR: $DB not found." >&2; exit 1; }
@@ -57,10 +65,13 @@ preflight() {
 }
 
 make_backups() {
+  STARTED=1
   cp -p "$DB" "$DB.pre-rename-$STAMP"
+  BACKUPS+=("$DB|$DB.pre-rename-$STAMP")
   note "backup: $DB.pre-rename-$STAMP"
   if [ -f "$LAYOUT" ]; then
     cp -p "$LAYOUT" "$LAYOUT.pre-rename-$STAMP"
+    BACKUPS+=("$LAYOUT|$LAYOUT.pre-rename-$STAMP")
     note "backup: $LAYOUT.pre-rename-$STAMP"
   fi
 }
@@ -73,17 +84,20 @@ migrate_settings() {
       sql="$sql INSERT OR IGNORE INTO $t(name,value) SELECT '$n.'||substr(name,$((len+1))), value FROM $t WHERE substr(name,1,$len)='$o.';"
     done
   done
-  # Absolute paths inside copied string values
-  local prof app cac
+  # Absolute paths inside copied string values: every pair, on rows of all five new prefixes
+  local prof app cac cond="" q
   prof="$(sqlq "$FB2K_PROFILE")"; app="$(sqlq "$APP_SUPPORT")"; cac="$(sqlq "$CACHES")"
   for p in $PAIRS; do
-    o="${p%%:*}"; n="${p##*:}"; len=$(( ${#n} + 1 ))
-    sql="$sql UPDATE configStrings SET value=replace(value,'$app/$o','$app/$n') WHERE substr(name,1,$len)='$n.';"
-    sql="$sql UPDATE configStrings SET value=replace(value,'$cac/$o','$cac/$n') WHERE substr(name,1,$len)='$n.';"
-    if [ "$n" = "foo_vis_milkdrop" ]; then
-      sql="$sql UPDATE configStrings SET value=replace(value,'$prof/milkvanced-presets','$prof/milkdrop-presets') WHERE substr(name,1,$len)='$n.';"
-    fi
+    n="${p##*:}"; len=$(( ${#n} + 1 ))
+    [ -n "$cond" ] && cond="$cond OR "
+    cond="${cond}substr(name,1,$len)='$n.'"
   done
+  for p in $PAIRS; do
+    o="${p%%:*}"; n="${p##*:}"
+    sql="$sql UPDATE configStrings SET value=replace(value,'$app/$o/','$app/$n/') WHERE $cond;"
+    sql="$sql UPDATE configStrings SET value=replace(value,'$cac/$o/','$cac/$n/') WHERE $cond;"
+  done
+  sql="$sql UPDATE configStrings SET value=replace(value,'$prof/milkvanced-presets/','$prof/milkdrop-presets/') WHERE $cond;"
   sqlite3 "$DB" "BEGIN; $sql COMMIT;"
   note "settings: copied old-prefix rows to new prefixes (existing new rows kept)"
 }
@@ -105,7 +119,10 @@ migrate_layout() {
 copy_dir() { # src dst
   if [ ! -e "$1" ]; then return 0; fi
   if [ -e "$2" ]; then note "folder: $2 exists, skipped"; return 0; fi
-  ditto "$1" "$2"
+  rm -rf "$2.tmp.$$"
+  ditto "$1" "$2.tmp.$$"
+  mv "$2.tmp.$$" "$2"
+  COPIED_OLD+=("$1")
   note "folder: copied $1 -> $2"
 }
 
@@ -121,21 +138,33 @@ migrate_folders() {
 }
 
 kc_copy() { # old-service new-service account
-  local old="$1" new="$2" acct="$3" val
-  if security find-generic-password -s "$new" -a "$acct" >/dev/null 2>&1; then
-    note "keychain: $new/$acct exists, skipped"; return 0
+  { set +x; } 2>/dev/null
+  local old="$1" new="$2" acct="$3" val rc=0
+  security find-generic-password -s "$new" -a "$acct" >/dev/null 2>&1 || rc=$?
+  if [ "$rc" -eq 0 ]; then note "keychain: $new/$acct exists, skipped"; return 0; fi
+  if [ "$rc" -ne 44 ]; then
+    KEYCHAIN_FAILURES="$KEYCHAIN_FAILURES
+  $new/$acct (could not check, exit $rc)"
+    return 0
   fi
-  if ! val="$(security find-generic-password -s "$old" -a "$acct" -w 2>/dev/null)"; then
-    note "keychain: $old/$acct not found, skipped"; return 0
+  rc=0
+  val="$(security find-generic-password -s "$old" -a "$acct" -w 2>/dev/null)" || rc=$?
+  if [ "$rc" -eq 44 ]; then note "keychain: $old/$acct not present, skipped"; return 0; fi
+  if [ "$rc" -ne 0 ]; then
+    KEYCHAIN_FAILURES="$KEYCHAIN_FAILURES
+  $new/$acct (could not read old item, exit $rc)"
+    val=""; return 0
   fi
-  if security add-generic-password -s "$new" -a "$acct" -w "$val" \
-      -T /Applications/foobar2000.app -T /usr/bin/security >/dev/null 2>&1; then
+  rc=0
+  security add-generic-password -s "$new" -a "$acct" -w "$val" \
+    -T /Applications/foobar2000.app -T /usr/bin/security >/dev/null 2>&1 || rc=$?
+  val=""
+  if [ "$rc" -eq 0 ]; then
     note "keychain: copied $old/$acct -> $new/$acct"
   else
     KEYCHAIN_FAILURES="$KEYCHAIN_FAILURES
-  $new/$acct"
+  $new/$acct (could not write, exit $rc)"
   fi
-  val=""
 }
 
 migrate_keychain() {
@@ -149,15 +178,19 @@ migrate_keychain() {
 migrate_components() {
   local uc="$FB2K_PROFILE/user-components" dest p o n moved=0
   dest="$FB2K_PROFILE/user-components-disabled/fork-$STAMP"
+  FORK_DEST=""
   for p in $PAIRS; do
     o="${p%%:*}"
     if [ -e "$uc/$o" ]; then
       mkdir -p "$dest"
+      FORK_DEST="$dest"
       mv "$uc/$o" "$dest/"
+      MOVED_COMPS+=("$o")
       moved=$((moved+1))
     fi
   done
-  note "components: moved $moved old component(s) to $dest"
+  if [ "$moved" -gt 0 ]; then note "components: moved $moved old component(s) to $dest"
+  else note "components: no old components found, nothing moved"; fi
   if [ "$SKIP_INSTALL" -eq 0 ]; then
     for p in $PAIRS; do
       n="${p##*:}"
@@ -169,6 +202,34 @@ migrate_components() {
   fi
 }
 
+print_recovery() { # undo commands for what has changed so far
+  local b o
+  echo "Backups:"
+  for b in ${BACKUPS[@]+"${BACKUPS[@]}"}; do echo "  ${b#*|}"; done
+  if [ -n "$FORK_DEST" ]; then
+    echo "Old components were moved to: $FORK_DEST"
+    echo "Undo (move them back):"
+    for o in ${MOVED_COMPS[@]+"${MOVED_COMPS[@]}"}; do
+      printf '  mv %q %q\n' "$FORK_DEST/$o" "$FB2K_PROFILE/user-components/$o"
+    done
+  fi
+  echo "Undo (restore settings and layout):"
+  for b in ${BACKUPS[@]+"${BACKUPS[@]}"}; do
+    printf '  cp -p %q %q\n' "${b#*|}" "${b%%|*}"
+  done
+}
+
+on_exit() {
+  local rc=$?
+  if [ "$rc" -ne 0 ] && [ "$STARTED" -eq 1 ]; then
+    echo >&2
+    echo "MIGRATION FAILED (exit $rc) part-way. Done so far:" >&2
+    echo "$SUMMARY" >&2
+    print_recovery >&2
+  fi
+}
+trap on_exit EXIT
+
 print_summary() {
   echo "Migration complete."
   echo "$SUMMARY"
@@ -177,8 +238,17 @@ print_summary() {
     echo "Keychain items not copied, re-enter in Preferences:$KEYCHAIN_FAILURES"
   fi
   echo
-  echo "Old data was left in place. When satisfied, remove it with:"
-  echo "  rm -rf \"$APP_SUPPORT\"/foo_jl_* \"$CACHES\"/foo_jl_* \"$FB2K_PROFILE/milkvanced-presets\" \"$FB2K_PROFILE/milkvanced-shown.bin\" \"$FB2K_PROFILE/user-components-disabled/fork-$STAMP\""
+  print_recovery
+  echo
+  if [ "${#COPIED_OLD[@]}" -gt 0 ] || [ -n "$FORK_DEST" ]; then
+    echo "Old data was left in place. When satisfied, remove exactly what was copied with:"
+    local c cmd="rm -rf"
+    for c in ${COPIED_OLD[@]+"${COPIED_OLD[@]}"}; do cmd="$cmd $(printf '%q' "$c")"; done
+    [ -n "$FORK_DEST" ] && cmd="$cmd $(printf '%q' "$FORK_DEST")"
+    echo "  $cmd"
+  else
+    echo "Nothing was copied or moved on this run, so there is nothing new to clean up."
+  fi
 }
 
 main() {
