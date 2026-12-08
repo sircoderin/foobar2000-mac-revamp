@@ -36,7 +36,7 @@ BUILD_OPTS=""
 
 # Unit tests gate the build: pure-logic Core models must pass before compiling
 # the component. Fast (~1s) - plain C++, no SDK, no Xcode.
-if ! "$SCRIPT_DIR/run_tests.sh"; then
+if ! "$SCRIPT_DIR/run_tests.sh" || ! "$SCRIPT_DIR/../../../shared/scripts/run_tests.sh"; then
     echo ""
     echo "==> ========================================="
     echo "==>   TESTS FAILED - build aborted"

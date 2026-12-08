@@ -17,6 +17,17 @@ static PlaybackState fromOther() {
     return s;
 }
 
+static ResumeTrack T(std::string path, uint32_t sub = 0, std::string pl = "", size_t item = kNoIndex) {
+    ResumeTrack t; t.path = std::move(path); t.subsong = sub; t.playlist = std::move(pl); t.item = item; return t;
+}
+static ResumePlaylist P(std::string name, size_t index, std::vector<std::pair<std::string, uint32_t>> items) {
+    ResumePlaylist p; p.name = std::move(name); p.index = index; p.items = std::move(items); return p;
+}
+static ResumeState playingAt(size_t item) {  // "/a.flac" in "Now Playing" at item, 61.25 s, one orphan queued
+    ResumeState s; s.hasPlaying = true; s.playing = T("/a.flac", 0, "Now Playing", item);
+    s.position = 61.25; s.continuation = "Now Playing"; s.queue = {T("/q.flac")}; return s;
+}
+
 int main() {
     g_context = "planEdit NP";
     { EditPlan p = planEdit(Action::PlayNext, fromNP());
@@ -137,6 +148,91 @@ int main() {
     CHECK(!isDuplicateFoobarMenuItem("Play Next"), "Play Next");
     CHECK(!isDuplicateFoobarMenuItem("Add to Queue"), "Add to Queue");
     CHECK(!isDuplicateFoobarMenuItem("Playback Statistics"), "Stats");
+
+    g_context = "resume codec";
+    { ResumeState s; s.hasPlaying = true; s.playing = T("/m/a\tb.flac", 2, "Now\nPlaying", 7); s.position = 61.25;
+      s.continuation = "Albums"; s.queue = {T("/m/q.mp3"), T("/m/c.flac", 3, "Now Playing", 9)};
+      auto d = decodeResumeState(encodeResumeState(s));
+      CHECK(d.has_value(), "round trip decodes");
+      CHECK(d->hasPlaying && d->playing.path == "/m/a\tb.flac" && d->playing.subsong == 2, "playing path+subsong");
+      CHECK(d->playing.playlist == "Now\nPlaying" && d->playing.item == 7, "playing location");
+      CHECK_FLOAT_EQ(d->position, 61.25, "position");
+      CHECK(d->continuation == "Albums", "continuation");
+      CHECK_EQ(d->queue.size(), 2, "queue size");
+      CHECK(d->queue[0].playlist.empty() && d->queue[0].item == kNoIndex, "orphan entry");
+      CHECK(d->queue[1].subsong == 3 && d->queue[1].playlist == "Now Playing" && d->queue[1].item == 9, "located entry");
+      std::string enc = encodeResumeState(s);
+      CHECK(!decodeResumeState(enc.substr(0, enc.size() - 4)), "truncated rejected"); }
+    { auto d = decodeResumeState(encodeResumeState(ResumeState{}));
+      CHECK(d && !d->hasPlaying && d->queue.empty(), "empty state round trips"); }
+    CHECK(!decodeResumeState(""), "empty string");
+    CHECK(!decodeResumeState("garbage"), "garbage");
+    CHECK(!decodeResumeState("resume v2\nend\n"), "unknown version");
+
+    g_context = "planResume";
+    { ResumeSnapshot snap; snap.playlists = {P("Now Playing", 4, {{"/x",0},{"/y",0},{"/a.flac",0},{"/z",0}})};
+      auto p = planResume(playingAt(2), snap);
+      CHECK(p.start == ResumeStart::AtLocation, "at location");
+      CHECK_EQ(p.startPlaylist, 4, "start playlist"); CHECK_EQ(p.startItem, 2, "start item");
+      CHECK_EQ(p.continuePlaylist, 4, "continue in own playlist");
+      CHECK_FLOAT_EQ(p.seekTo, 61.25, "seek");
+      CHECK_EQ(p.queue.size(), 1, "one queued"); CHECK(p.queue[0].entry == 0 && !p.queue[0].byLocation, "orphan by handle"); }
+    { ResumeSnapshot snap; snap.playlists = {P("Now Playing", 4, {{"/a.flac",0},{"/x",0},{"/y",0}})};
+      CHECK_EQ(planResume(playingAt(2), snap).startItem, 0, "moved: found by scan"); }
+    { ResumeSnapshot snap; snap.playlists = {P("Now Playing", 4, {{"/a.flac",0},{"/x",0},{"/a.flac",0}})};
+      CHECK_EQ(planResume(playingAt(2), snap).startItem, 2, "duplicate: saved index wins"); }
+    { ResumeState s = playingAt(0); s.playing = T("/img.flac", 3, "Now Playing", 0);
+      ResumeSnapshot snap; snap.playlists = {P("Now Playing", 4, {{"/img.flac",1},{"/img.flac",2},{"/img.flac",3}})};
+      CHECK_EQ(planResume(s, snap).startItem, 2, "cue subsong"); }
+    { auto p = planResume(playingAt(2), ResumeSnapshot{});
+      CHECK(p.start == ResumeStart::FromQueue, "playlist gone: from queue");
+      CHECK_EQ(p.queue.size(), 2, "playing + queued");
+      CHECK(p.queue[0].entry == kNoIndex && !p.queue[0].byLocation, "playing first, by handle");
+      CHECK_EQ(p.queue[1].entry, 0, "then the queue");
+      CHECK_EQ(p.continuePlaylist, kNoIndex, "no continuation"); }
+    { ResumeState s = playingAt(2); s.continuation = "Albums";
+      ResumeSnapshot snap; snap.playlists = {P("Now Playing", 4, {{"/x",0},{"/y",0},{"/a.flac",0}}), P("Albums", 1, {})};
+      CHECK_EQ(planResume(s, snap).continuePlaylist, 1, "continuation elsewhere"); }
+    { ResumeState s = playingAt(2); s.continuation = "Gone";
+      ResumeSnapshot snap; snap.playlists = {P("Now Playing", 4, {{"/x",0},{"/y",0},{"/a.flac",0}})};
+      CHECK_EQ(planResume(s, snap).continuePlaylist, 4, "continuation missing: own playlist"); }
+    { ResumeState s = playingAt(2); s.queue = {T("/b.flac", 0, "Now Playing", 3), T("/c.flac", 0, "Now Playing", 1)};
+      ResumeSnapshot snap; snap.playlists = {P("Now Playing", 4, {{"/x",0},{"/y",0},{"/a.flac",0},{"/b.flac",0}})};
+      auto p = planResume(s, snap);
+      CHECK(p.queue[0].byLocation && p.queue[0].playlist == 4 && p.queue[0].item == 3, "queued by location");
+      CHECK(!p.queue[1].byLocation, "queued entry gone from playlist: by handle"); }
+    { ResumeState s = playingAt(2); s.position = 0.4;
+      ResumeSnapshot snap; snap.playlists = {P("Now Playing", 4, {{"/x",0},{"/y",0},{"/a.flac",0}})};
+      CHECK_FLOAT_EQ(planResume(s, snap).seekTo, 0, "short position: no seek"); }
+    { ResumeSnapshot snap; snap.playbackActive = true;
+      auto p = planResume(playingAt(2), snap); CHECK(p.start == ResumeStart::None && p.queue.empty(), "already active"); }
+    { ResumeSnapshot snap; snap.liveQueueCount = 1;
+      auto p = planResume(playingAt(2), snap); CHECK(p.start == ResumeStart::None && p.queue.empty(), "live queue"); }
+    { ResumeState s; s.queue = {T("/q1.flac"), T("/q2.flac")};
+      auto p = planResume(s, ResumeSnapshot{});
+      CHECK(p.start == ResumeStart::None && p.queue.size() == 2, "queue only: re-added, no start");
+      CHECK_FLOAT_EQ(p.seekTo, 0, "queue only: no seek"); CHECK_EQ(p.continuePlaylist, kNoIndex, "queue only: no continuation"); }
+    { auto p = planResume(ResumeState{}, ResumeSnapshot{}); CHECK(p.start == ResumeStart::None && p.queue.empty(), "empty"); }
+
+    g_context = "referencedPlaylistNames";
+    { ResumeState s = playingAt(2); s.continuation = "Albums"; s.queue = {T("/q", 0, "Now Playing", 1), T("/r"), T("/s", 0, "Mix", 0)};
+      auto n = referencedPlaylistNames(s);
+      CHECK(n == std::vector<std::string>({"Now Playing", "Albums", "Mix"}), "unique, first-seen order, no blanks"); }
+
+    g_context = "resumeStateFromQueueManager";
+    { auto s = resumeStateFromQueueManager("/a\n/b\n/c", 1, 6125, "Now Playing", 5, "Albums");
+      CHECK(s && s->hasPlaying && s->playing.path == "/b" && s->playing.subsong == 0, "playing from index");
+      CHECK(s->playing.playlist == "Now Playing" && s->playing.item == 5, "playing location");
+      CHECK_FLOAT_EQ(s->position, 61.25, "centiseconds");
+      CHECK(s->continuation == "Albums", "continuation");
+      CHECK(s->queue.size() == 2 && s->queue[0].path == "/a" && s->queue[1].path == "/c", "rest is the queue, in order"); }
+    { auto s = resumeStateFromQueueManager("/a\n\n/b", -1, 0, "", -1, "Albums");
+      CHECK(s && !s->hasPlaying && s->queue.size() == 2 && s->continuation.empty(), "no playing; blank lines skipped"); }
+    { auto s = resumeStateFromQueueManager("/a\n/b", 7, 100, "", -1, "");
+      CHECK(s && !s->hasPlaying && s->queue.size() == 2, "index out of range: all queued"); }
+    { auto s = resumeStateFromQueueManager("/a", 0, 100, "Now Playing", -1, "");
+      CHECK(s && s->playing.item == kNoIndex, "item -1: no index"); }
+    CHECK(!resumeStateFromQueueManager("", 0, 0, "", -1, ""), "empty paths: nothing");
 
     TEST_MAIN_END();
 }
