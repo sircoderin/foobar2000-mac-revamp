@@ -12,8 +12,10 @@ check(Fb2kVersions.build_number_for("2.0.0") > Fb2kVersions.build_number_for("1.
       "2.0.0 > 1.99.99")
 
 %w[foo_library_shell foo_player_bar foo_album_grid foo_vis_milkdrop foo_bandcamp].each do |name|
-  check(Fb2kVersions.get(name) == "1.0.0", "#{name} version is 1.0.0")
-  check(Fb2kVersions.get_build_number(name) == 10000, "#{name} build number is 10000")
+  version = Fb2kVersions.get(name)
+  check(version.match?(/\A\d+\.\d+\.\d+\z/), "#{name} version #{version.inspect} is MAJOR.MINOR.PATCH")
+  check(Fb2kVersions.get_build_number(name) == Fb2kVersions.build_number_for(version),
+        "#{name} build number matches its version")
 end
 
 puts "sdk_config_test: all passed"

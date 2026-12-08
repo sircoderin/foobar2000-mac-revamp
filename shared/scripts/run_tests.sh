@@ -2,7 +2,8 @@
 #
 # run_tests.sh - Compile and run unit tests for the header-only shared code.
 # Auto-discovers shared/Tests/*Tests.cpp (one binary each), builds with
-# ASan+UBSan, exits non-zero on any failure.
+# ASan+UBSan, then runs the plain-Ruby tests (shared/Tests/*_test.rb),
+# exits non-zero on any failure.
 #
 # Usage: shared/scripts/run_tests.sh
 set -euo pipefail
