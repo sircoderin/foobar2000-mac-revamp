@@ -23,6 +23,7 @@
 - **Play keeps the queue**: Playing a track from Up Next no longer flushes queued items.
 
 ### Fixed
+- **Rating sync**: The bar's stars update when the playing track is rated elsewhere (ShellVanced album/playlist pages, or any tag edit).
 - **Rating click**: Clicking or hovering the 5th star now gives 5 stars instead of 4; the hit area matches the drawn stars.
 - **Rating stars after a light/dark switch**: Empty stars no longer keep the old mode's colour (white on a light bar).
 - **Track info release**: Pressing the title and releasing on the artist (or the reverse) no longer opens a page.

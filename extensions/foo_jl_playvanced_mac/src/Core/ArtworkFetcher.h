@@ -23,6 +23,7 @@ public:
     void onPlaybackTime(double time);
     void onPlaybackSeek(double time);
     void onVolumeChange(float newVolDb);
+    void onPlaybackEdited(metadb_handle_ptr track);
     void onSelectionChanged();
     void onPlaybackOrderChanged(t_size order);
     void onUpNextChanged();

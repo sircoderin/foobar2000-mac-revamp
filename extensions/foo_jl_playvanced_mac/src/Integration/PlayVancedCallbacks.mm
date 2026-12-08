@@ -89,6 +89,16 @@ void PlayVancedCallbackManager::onPlaybackSeek(double time) {
     });
 }
 
+// The playing track's info changed (tags, or a rating set elsewhere).
+void PlayVancedCallbackManager::onPlaybackEdited(metadb_handle_ptr track) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        std::lock_guard<std::mutex> lock(g_controllersMutex);
+        for (PlayVancedController *c in g_controllers) {
+            [c handlePlaybackEdited:track];
+        }
+    });
+}
+
 void PlayVancedCallbackManager::onVolumeChange(float newVolDb) {
     float normalized = (newVolDb <= playback_control::volume_mute) ? 0.0f :
                        powf(10.0f, newVolDb / 20.0f);
@@ -164,6 +174,7 @@ public:
                flag_on_playback_pause |
                flag_on_playback_time |
                flag_on_playback_seek |
+               flag_on_playback_edited |
                flag_on_volume_change;
     }
 
@@ -190,7 +201,9 @@ public:
     void on_playback_starting(play_control::t_track_command p_command, bool p_paused) override {
         PlayVancedCallbackManager::instance().onPlaybackStarting(p_command);
     }
-    void on_playback_edited(metadb_handle_ptr p_track) override {}
+    void on_playback_edited(metadb_handle_ptr p_track) override {
+        PlayVancedCallbackManager::instance().onPlaybackEdited(p_track);
+    }
     void on_playback_dynamic_info(const file_info& p_info) override {}
     void on_playback_dynamic_info_track(const file_info& p_info) override {}
     void on_volume_change(float p_new_val) override {

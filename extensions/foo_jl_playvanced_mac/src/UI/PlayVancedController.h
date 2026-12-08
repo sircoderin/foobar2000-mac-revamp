@@ -15,6 +15,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)handlePlaybackSeek:(double)time;
 - (void)handleSelectionChanged;
 - (void)handleVolumeChanged:(float)volume;
+- (void)handlePlaybackEdited:(metadb_handle_ptr)track;
 - (void)handlePlaybackOrderChanged:(NSInteger)order;
 // Now Playing / playing playlist / playback queue changed (refreshes Up Next if shown).
 - (void)handleUpNextChanged;

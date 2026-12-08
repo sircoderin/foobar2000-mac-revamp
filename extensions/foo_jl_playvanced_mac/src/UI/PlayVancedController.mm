@@ -103,6 +103,27 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
                                                  name:@"fb2k.visualizerViewDidChange"
                                                object:nil];
     [[NSNotificationCenter defaultCenter] postNotificationName:@"fb2k.visualizerViewQuery" object:nil];
+
+    // ShellVanced's album and playlist pages set ratings too; playback statistics don't always
+    // raise a metadb change, so they say so.
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(ratingDidChange:)
+                                                 name:@"fb2k.ratingDidChange"
+                                               object:nil];
+}
+
+- (void)ratingDidChange:(NSNotification *)note {
+    // Same delays as the pages' own re-reads: the statistics land shortly after the command.
+    __weak typeof(self) weakSelf = self;
+    for (NSNumber *delay in @[@0.3, @1.0])
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [weakSelf refreshCurrentTrackInfo];
+        });
+}
+
+- (void)refreshCurrentTrackInfo {
+    if (!_currentTrack.is_valid()) return;
+    _barView.trackInfo = [self extractInfoFromHandle:_currentTrack];
 }
 
 - (void)visualizerViewChanged:(NSNotification *)note {
@@ -331,6 +352,10 @@ static metadb_handle_ptr openingTrack(play_control::t_track_command command) {
 
 - (void)handleVolumeChanged:(float)volume {
     _barView.volume = volume;
+}
+
+- (void)handlePlaybackEdited:(metadb_handle_ptr)track {
+    if (track.is_valid() && track == _currentTrack) [self refreshCurrentTrackInfo];
 }
 
 - (void)handlePlaybackOrderChanged:(NSInteger)order {
