@@ -56,6 +56,38 @@ date_tag_of() {
   git tag --points-at "$1" | grep -E "$DATE_TAG_RE" | head -1 || true
 }
 
+# newest_date_tag_in_history: the newest release (date) tag reachable from HEAD.
+newest_date_tag_in_history() {
+  git tag --merged HEAD | grep -E "$DATE_TAG_RE" \
+    | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n | tail -1 || true
+}
+
+# version_at REF NAME: NAME's version in shared/version.h at REF.
+version_at() {
+  local macro
+  macro="$(version_macro "$2")" || return 1
+  git show "$1:shared/version.h" 2>/dev/null \
+    | sed -n "s/^#define $macro \"\([^\"]*\)\".*/\1/p" | head -1
+}
+
+# require_published TAG: dies unless gh confirms TAG is a published release.
+# A date tag exists only because GitHub created it on publish, so any doubt
+# (gh error, draft, missing) stops the run instead of risking a second release.
+require_published() {
+  local is_draft
+  is_draft="$(gh release view "$1" --json isDraft --jq .isDraft)" \
+    || die "tag $1 exists but 'gh release view $1' failed; refusing to continue"
+  [ "$is_draft" = false ] || die "tag $1 exists but its release is not published (isDraft=$is_draft)"
+}
+
+# packaged_version NAME: CFBundleShortVersionString inside dist/NAME.fb2k-component.
+packaged_version() {
+  local plist="$WORK/$1.Info.plist"
+  unzip -p "dist/$1.fb2k-component" "mac/$1.component/Contents/Info.plist" > "$plist" 2>/dev/null \
+    || return 1
+  plutil -extract CFBundleShortVersionString raw -o - "$plist" 2>/dev/null
+}
+
 # --- 1-2. What is new --------------------------------------------------------
 NEW=()
 OLD=()
@@ -80,12 +112,32 @@ fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+# --- Orphaned release: an earlier run published a release reachable from HEAD
+# but failed to push its component tags. A NEW component whose version there
+# equals its version now was in that release: tag that commit, don't release again.
+LAST_DATE_TAG="$(newest_date_tag_in_history)"
+ADOPT_TAGS=()
+if [ -n "$LAST_DATE_TAG" ]; then
+  REMAIN=()
+  for n in "${NEW[@]}"; do
+    v="$(component_version "$n")"
+    if [ "$(version_at "$LAST_DATE_TAG" "$n")" = "$v" ]; then
+      ADOPT_TAGS+=("$n-v$v")
+    else
+      REMAIN+=("$n")
+    fi
+  done
+  NEW=(${REMAIN[@]+"${REMAIN[@]}"})
+fi
+LAST_DATE_SHA=""
+[ -z "$LAST_DATE_TAG" ] || LAST_DATE_SHA="$(git rev-parse "$LAST_DATE_TAG^{commit}")"
+
 # --- 3. Notes (a missing section fails here, before any network call) --------
 NOTES="$WORK/notes.md"
 : > "$NOTES"
 TITLE_ITEMS=()
 NEW_TAGS=()
-for n in "${NEW[@]}"; do
+for n in ${NEW[@]+"${NEW[@]}"}; do
   v="$(component_version "$n")"
   d="$(display_name "$n")"
   section="$(changelog_section "components/$n/CHANGELOG.md" "$v")" \
@@ -103,14 +155,18 @@ done
     echo "| $(display_name "$n") | $(component_version "$n") |"
   done
 } >> "$NOTES"
-TITLE="$(release_title "$DATE_DASHED" "${TITLE_ITEMS[@]}")"
+TITLE=""
+[ "${#NEW[@]}" -eq 0 ] || TITLE="$(release_title "$DATE_DASHED" "${TITLE_ITEMS[@]}")"
 
 # --- 4. Assets: local checks first, downloads after ---------------------------
 ASSETS_DIR="$WORK/assets"
 mkdir -p "$ASSETS_DIR"
 ASSET_LINES=()
-for n in "${NEW[@]}"; do
+for n in ${NEW[@]+"${NEW[@]}"}; do
   [ -f "dist/$n.fb2k-component" ] || die "dist/$n.fb2k-component is missing (run build_all.sh)"
+  v="$(component_version "$n")"
+  pv="$(packaged_version "$n")" || die "dist/$n.fb2k-component has no readable mac/$n.component/Contents/Info.plist"
+  [ "$pv" = "$v" ] || die "dist/$n.fb2k-component is version $pv but shared/version.h says $v (stale dist/? run build_all.sh)"
   ASSET_LINES+=("$n.fb2k-component  (this build: dist/$n.fb2k-component)")
 done
 [ -f "$LAYOUT" ] || die "$LAYOUT is missing"
@@ -128,6 +184,13 @@ fi
 ASSET_LINES+=("$(basename "$LAYOUT")  ($LAYOUT)")
 
 if [ "$DRY_RUN" = true ]; then
+  if [ "${#ADOPT_TAGS[@]}" -gt 0 ]; then
+    echo "orphaned release $LAST_DATE_TAG: would tag ${ADOPT_TAGS[*]} at $LAST_DATE_SHA"
+  fi
+  if [ "${#NEW[@]}" -eq 0 ]; then
+    echo "nothing to release"
+    exit 0
+  fi
   EXISTING=()
   while IFS= read -r t; do EXISTING+=("$t"); done < <(git tag -l | grep -E "$DATE_TAG_RE" || true)
   TAG="$(next_release_tag "$DATE_DOTTED" ${EXISTING[@]+"${EXISTING[@]}"})"
@@ -153,6 +216,40 @@ if [ "$DRY_RUN" = true ]; then
   exit 0
 fi
 
+# --- Network from here on. Every gh failure stops the run. -------------------
+HEAD_DATE_TAGS=()
+while IFS= read -r t; do
+  [ -n "$t" ] && HEAD_DATE_TAGS+=("$t")
+done <<EOT
+$(git tag --points-at HEAD | grep -E "$DATE_TAG_RE" || true)
+EOT
+if [ "${#HEAD_DATE_TAGS[@]}" -gt 0 ]; then
+  for t in "${HEAD_DATE_TAGS[@]}"; do require_published "$t"; done
+fi
+
+if [ "${#ADOPT_TAGS[@]}" -gt 0 ]; then
+  require_published "$LAST_DATE_TAG"
+  echo "Release $LAST_DATE_TAG is published but lacks component tags; tagging its commit."
+  ADOPT_REFS=()
+  for t in "${ADOPT_TAGS[@]}"; do
+    git -c tag.gpgSign=false tag "$t" "$LAST_DATE_SHA"
+    ADOPT_REFS+=("refs/tags/$t")
+  done
+  git push --atomic origin "${ADOPT_REFS[@]}"
+  echo "Pushed tags: ${ADOPT_TAGS[*]}"
+fi
+
+if [ "${#NEW[@]}" -eq 0 ]; then
+  echo "nothing to release"
+  exit 0
+fi
+
+# A published release at HEAD covers every version at HEAD, so anything still
+# NEW here means the state is inconsistent: never create a second release.
+if [ "${#HEAD_DATE_TAGS[@]}" -gt 0 ]; then
+  die "HEAD already has release ${HEAD_DATE_TAGS[*]} but ${NEW[*]} still look new; refusing to release again"
+fi
+
 for n in "${NEW[@]}"; do cp "dist/$n.fb2k-component" "$ASSETS_DIR/"; done
 cp "$LAYOUT" "$ASSETS_DIR/"
 if [ "${#OLD[@]}" -gt 0 ]; then
@@ -165,44 +262,44 @@ if [ "${#OLD[@]}" -gt 0 ]; then
   done
 fi
 
-# --- 5. Publish (or reuse a release already published at HEAD) ---------------
-PUBLISHED=""
+# --- 5. Publish ------------------------------------------------------------------
+EXISTING=()
 while IFS= read -r t; do
+  [ -n "$t" ] && EXISTING+=("$t")
+done <<EOT
+$(git tag -l | grep -E "$DATE_TAG_RE" || true)
+EOT
+RELEASES="$(gh release list --limit 1000 --json tagName,isDraft --jq '.[] | "\(.tagName) \(.isDraft)"')" \
+  || die "'gh release list' failed; refusing to continue"
+while read -r t is_draft; do
   [ -n "$t" ] || continue
-  if [ "$(gh release view "$t" --json isDraft --jq .isDraft 2>/dev/null || true)" = false ]; then
-    PUBLISHED="$t"
-    break
-  fi
-done < <(git tag --points-at HEAD | grep -E "$DATE_TAG_RE" || true)
-
-if [ -n "$PUBLISHED" ]; then
-  echo "Release $PUBLISHED is already published at HEAD; only pushing component tags."
-else
-  EXISTING=()
-  while IFS= read -r t; do EXISTING+=("$t"); done < <(git tag -l | grep -E "$DATE_TAG_RE" || true)
-  while read -r t is_draft; do
-    [ -n "$t" ] || continue
-    if [ "$is_draft" = true ] \
-       && [ "$(gh release view "$t" --json targetCommitish --jq .targetCommitish)" = "$HEAD_SHA" ]; then
+  if [ "$is_draft" = true ]; then
+    target="$(gh release view "$t" --json targetCommitish --jq .targetCommitish)" \
+      || die "'gh release view $t' failed; refusing to continue"
+    if [ "$target" = "$HEAD_SHA" ]; then
       echo "Deleting draft release $t left at HEAD by an earlier run."
       gh release delete "$t" --yes
-    else
-      EXISTING+=("$t")
+      continue
     fi
-  done < <(gh release list --limit 1000 --json tagName,isDraft --jq '.[] | "\(.tagName) \(.isDraft)"')
+  fi
+  EXISTING+=("$t")
+done <<EOT
+$RELEASES
+EOT
 
-  TAG="$(next_release_tag "$DATE_DOTTED" ${EXISTING[@]+"${EXISTING[@]}"})"
-  ASSET_FILES=()
-  for f in "$ASSETS_DIR"/*; do ASSET_FILES+=("$f"); done
-  echo "Creating release $TAG: $TITLE"
-  gh release create "$TAG" --draft --target "$HEAD_SHA" --title "$TITLE" \
-    --notes-file "$NOTES" "${ASSET_FILES[@]}"
-  gh release edit "$TAG" --draft=false --latest
-fi
+TAG="$(next_release_tag "$DATE_DOTTED" ${EXISTING[@]+"${EXISTING[@]}"})"
+ASSET_FILES=()
+for f in "$ASSETS_DIR"/*; do ASSET_FILES+=("$f"); done
+echo "Creating release $TAG: $TITLE"
+gh release create "$TAG" --draft --target "$HEAD_SHA" --title "$TITLE" \
+  --notes-file "$NOTES" "${ASSET_FILES[@]}"
+gh release edit "$TAG" --draft=false --latest
 
 # --- 6. Component tags ---------------------------------------------------------
+NEW_REFS=()
 for t in "${NEW_TAGS[@]}"; do
   git -c tag.gpgSign=false tag "$t" "$HEAD_SHA"
+  NEW_REFS+=("refs/tags/$t")
 done
-git push --atomic origin "${NEW_TAGS[@]}"
+git push --atomic origin "${NEW_REFS[@]}"
 echo "Pushed tags: ${NEW_TAGS[*]}"
