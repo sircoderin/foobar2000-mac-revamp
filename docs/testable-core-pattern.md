@@ -1,6 +1,6 @@
 # Testable Core Pattern
 
-How SimPlaylist (1.5.0) and the Last.fm Scrobbler (post-1.4.0) structure logic
+How the components in this repo structure logic
 so it is unit-testable without the foobar2000 SDK, Xcode, or a running host.
 Apply this pattern when adding logic to any component.
 
@@ -13,16 +13,16 @@ Apply this pattern when adding logic to any component.
    (NSString, NSDictionary, NSDate) are acceptable; AppKit is not.
 
 2. **Host data crosses the boundary one of three ways:**
-   - plain event/parameter values (Scrobbler `PlaybackTracker`: durations,
-     times, stop reasons in; decision structs out),
-   - mirrored properties the UI copies in (SimPlaylist `PlaylistLayoutModel`),
+   - plain event/parameter values (Player Bar `SpectrumCore`: samples in,
+     band levels out),
+   - mirrored properties the UI copies in (Library Shell `PlaylistPageCore`),
    - `std::function` callback structs whose lambdas wrap the SDK
-     (SimPlaylist `GroupBuildCallbacks`).
+     (Bandcamp `ResolverCore`, which is handed its lookups as `std::function`).
 
 3. **Inject time and secrets.** No `[NSDate date]`, `time(nullptr)`, or
    `CFAbsoluteTimeGetCurrent()` inside testable logic — take `now` (or a clock
-   block) as a parameter. API secrets are passed in, never read from
-   `SecretConfig.h` inside the pure layer, so tests build without credentials.
+   block) as a parameter. API secrets are passed in, never read from a secrets
+   header inside the pure layer, so tests build without credentials.
 
 4. **The shell stays thin.** Views/services keep drawing, locking, dispatch,
    NSURLSession, persistence, and notifications, and forward decisions/geometry
@@ -31,29 +31,25 @@ Apply this pattern when adding logic to any component.
 
 ## Test harness
 
-- Tests live in `Tests/` and are **not** part of the Xcode project (the
+- Tests live in each component's `components/<file name>/Tests/` and are **not** part of the Xcode project (the
   project generator only globs `src/`).
 - Each test file is a standalone binary: custom `CHECK`/`CHECK_EQ` macros,
   `int main()`, exit code = failure count clamped to 1. No XCTest.
-- `Scripts/run_tests.sh` compiles each with bare `clang++` (plus
+- `components/<file name>/Scripts/run_tests.sh` compiles each with bare `clang++` (plus
   `-framework Foundation` for `.mm`) and runs them — ~1s total.
-- `Scripts/build.sh` runs `run_tests.sh` first and aborts the build on
+- `components/<file name>/Scripts/build.sh` runs `run_tests.sh` first and aborts the build on
   failure. Tests are a gate, not a suggestion.
 - Prefer oracle/equivalence tests for extracted code: golden vectors
   (e.g. precomputed MD5 signature), naive reference implementations,
-  randomized sweeps with a seeded PRNG (see `ReorderPlannerTests.cpp`).
+  randomized sweeps with a seeded PRNG.
 
 ## Where the pattern is applied
 
 | Component | Pure modules | Tests |
 |-----------|--------------|-------|
-| SimPlaylist | PlaylistLayoutModel, PlaylistSelectionModel, ReorderPlanner, SubgroupDetector, GroupBuilder | ~108k checks |
-| Scrobbler | PlaybackTracker, ScrobbleRules, LastFmRequestBuilder, LastFmResponseParser, ScrobblePolicy, ScrobbleQueueModel, RateLimiter, StreakValidity, StreakWalker, WidgetLayoutMath | ~430 checks |
-| Biography | LastFmParsing, ArtistNameMatcher, GalleryImageParsing, GalleryFetchState (thread-safe accumulator with once-guard), GalleryCacheKeys, MusicBrainzParsing, WikipediaParsing, clock-injectable RateLimiter | see Tests/ |
+| Library Shell | ShellCore, PlaylistPageCore, NowPlayingCore, WishlistCore, BrandLinkCore | `components/foo_library_shell/Tests/` |
+| Player Bar | SpectrumCore, ShortcutHintCore (in `shared/`) | `components/foo_player_bar/Tests/` |
+| MilkDrop Visualizer | AudioFeedCore, PresetCycleCore, PresetFeaturesCore, RenderGateCore, RendererSelectCore, ShownStoreCore, TextureCheckCore, TransitionCore | `components/foo_vis_milkdrop/Tests/` |
+| Bandcamp | BCRefreshCore, BlockCore, LabelCore, LinkCore, MatchCore, NamesCore, RateGate, ResolverCore, WishlistCore | `components/foo_bandcamp/Tests/` |
+| Album Grid | AlbumItem, RemoteAlbums (Foundation only) | `components/foo_album_grid/Tests/` |
 
-The Scrobbler widget also demonstrates the compute-then-draw inversion:
-`computeGeometry` builds every interactive rect (header pills, item
-tiles, content/scroll metrics) via `WidgetLayout::headerGeometry` /
-`contentGeometry` before any drawing, and both `drawRect:` and mouse
-hit-testing consume the same stored rects. Rects must never be produced
-as a side effect of drawing.

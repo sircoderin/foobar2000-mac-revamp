@@ -1,0 +1,69 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: macos-26
+    steps:
+      - name: Check out (with tags)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Tool versions
+        id: tools
+        run: |
+          xcode="$(xcodebuild -version | tr '\n' ' ' | tr -c 'A-Za-z0-9.\n' '-')"
+          cmake_v="$(cmake --version | head -n 1 | tr -c 'A-Za-z0-9.\n' '-')"
+          xcodebuild -version
+          cmake --version
+          echo "xcode=$xcode" >> "$GITHUB_OUTPUT"
+          echo "cmake=$cmake_v" >> "$GITHUB_OUTPUT"
+
+      - name: Cache foobar2000 SDK
+        uses: actions/cache@v6
+        with:
+          path: SDK-2025-03-07
+          key: sdk-2025-03-07-${{ hashFiles('Scripts/ci/sdk.sha256', 'Scripts/ci/setup_sdk.sh') }}-${{ steps.tools.outputs.xcode }}
+
+      - name: Cache projectM
+        uses: actions/cache@v6
+        with:
+          path: components/foo_vis_milkdrop/third_party
+          key: projectm-${{ hashFiles('components/foo_vis_milkdrop/patches/*.patch', 'components/foo_vis_milkdrop/Scripts/build_projectm.sh') }}-${{ runner.arch }}-${{ steps.tools.outputs.xcode }}-${{ steps.tools.outputs.cmake }}
+
+      - name: Release script tests
+        run: /bin/bash Scripts/tests/release_lib_test.sh
+
+      - name: Migration script tests
+        run: /bin/bash Scripts/tests/migrate_from_fork_test.sh
+
+      - name: Set up SDK
+        run: Scripts/ci/setup_sdk.sh
+
+      - name: Build all components
+        run: Scripts/ci/build_all.sh
+
+      - name: Upload packages
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: ignore
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: Scripts/ci/release.sh
