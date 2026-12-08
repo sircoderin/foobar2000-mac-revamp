@@ -45,6 +45,12 @@
 - **Visualizer window shortcut**: ⇧⌥⌘V opens or closes the MilkVanced standalone visualizer window.
 
 ### Fixed
+- **Memory**: Artist photos, banners and sidebar covers decode straight to their display size, and cover caches are capped by bytes.
+- **Hidden pages**: The Bandcamp, Wishlist and Visualizer pages are freed after 3 minutes unseen and reload on the next visit.
+- **Spotify lookups**: At most 2 run at once and 300 wait; waiting artists no longer hold their song titles in memory.
+- **Library changes**: The artist evidence export runs in the background, only when the library or wishlist changed.
+- **Quit**: Artist photo lookups stop when foobar2000 quits instead of running on.
+- **Hidden playlist page**: No longer re-reads the playlist on every edit; catches up when shown.
 - **Rating sync**: Rating a song on the album or playlist page now tells the PlayVanced bar (`fb2k.ratingDidChange`), so its stars update.
 - **Bar title click**: The album page now selects and scrolls to the playing track instead of the first or previously selected one.
 - **Sidebar width**: The width you set is kept; it no longer jumps to the maximum after a restart.

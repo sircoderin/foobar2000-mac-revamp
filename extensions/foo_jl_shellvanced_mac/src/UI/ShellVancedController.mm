@@ -195,6 +195,8 @@ static NSView *SVMakePlaceholder(NSString *text) {
     NSView *_playlistView;
     NSViewController *_visualizerVC;   // MilkVanced panel
     NSView *_visualizerView;
+    BOOL _secondaryTimerArmed[3];
+    NSUInteger _secondaryGen[3];       // hidden-page release timers (bandcamp, wishlist, visualizer): bumped to cancel
 
     // Artist page: header above the shared AlbumViewVanced, which gets the artist filter.
     SVArtistHeaderView *_artistHeader;
@@ -625,6 +627,55 @@ static NSView *SVMakePlaceholder(NSString *text) {
     return _playlistView;
 }
 
+// Hidden secondary pages (two AlbumViewVanced grids and the MilkVanced visualizer) are released after
+// this long unseen; the host getters recreate them on the next visit.
+static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
+
+- (NSView *__strong *)secondaryViewSlot:(NSUInteger)i {
+    return i == 0 ? &_bandcampView : (i == 1 ? &_wishlistView : &_visualizerView);
+}
+
+- (NSViewController *__strong *)secondaryVCSlot:(NSUInteger)i {
+    return i == 0 ? &_bandcampVC : (i == 1 ? &_wishlistVC : &_visualizerVC);
+}
+
+// Called after each page switch: starts the idle timer of secondary pages that just got hidden,
+// cancels it for the one now shown.
+- (void)updateSecondaryPageTimers:(NSView *)target {
+    for (NSUInteger i = 0; i < 3; i++) {
+        NSView *v = *[self secondaryViewSlot:i];
+        if (!v) continue;
+        if (v == target || !v.hidden) { _secondaryGen[i]++; _secondaryTimerArmed[i] = NO; continue; }   // shown: cancel
+        if (_secondaryTimerArmed[i]) continue;                             // already counting
+        _secondaryTimerArmed[i] = YES;
+        const NSUInteger gen = ++_secondaryGen[i];
+        __weak ShellVancedController *weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSecondaryPageIdleSeconds * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [weakSelf releaseSecondaryPage:i generation:gen];
+        });
+    }
+}
+
+- (void)releaseSecondaryPage:(NSUInteger)i generation:(NSUInteger)gen {
+    if (_secondaryGen[i] != gen) return;   // shown again (or re-armed) since
+    _secondaryTimerArmed[i] = NO;
+    NSView *v = *[self secondaryViewSlot:i];
+    NSViewController *vc = *[self secondaryVCSlot:i];
+    if (!v || !v.hidden) return;
+    // Never leave focus inside the view being removed.
+    NSWindow *window = v.window;
+    id fr = window.firstResponder;
+    if ([fr isKindOfClass:[NSView class]] && [(NSView *)fr isDescendantOf:v]) [window makeFirstResponder:nil];
+    if (vc) {
+        SVSetOpenAlbumHandler(vc, nil);   // i < 2: AlbumViewVanced; MilkVanced ignores it
+        [vc removeFromParentViewController];
+    }
+    [v removeFromSuperview];
+    *[self secondaryVCSlot:i] = nil;
+    *[self secondaryViewSlot:i] = nil;
+}
+
 - (void)showHostView:(NSView *)target {
     NSWindow *window = self.view.window;
     BOOL focusLost = NO;
@@ -638,6 +689,7 @@ static NSView *SVMakePlaceholder(NSString *text) {
         }
         v.hidden = hide;
     }
+    [self updateSecondaryPageTimers:target];
     if (!focusLost) return;
     // Prefer the sidebar list, but not while the sidebar is collapsed (hidden).
     BOOL sidebarUsable = !_sidebarItem.isCollapsed && !_sidebar.tableView.isHiddenOrHasHiddenAncestor;

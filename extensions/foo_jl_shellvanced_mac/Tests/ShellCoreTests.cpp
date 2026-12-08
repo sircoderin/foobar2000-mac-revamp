@@ -23,6 +23,36 @@ static bool is(const std::optional<Destination>& got, const Destination& want) {
     return got.has_value() && *got == want;
 }
 
+static void testHistoryCap() {
+    g_context = "history cap";
+    NavHistory h;
+    const size_t cap = NavHistory::kMaxEntries;
+    for (size_t i = 0; i < cap + 50; i++) h.push(pl(std::to_string(i).c_str()));
+    CHECK(is(h.current(), pl(std::to_string(cap + 49).c_str())), "current is the newest after trimming");
+    size_t steps = 0;
+    while (h.canGoBack()) { h.back(); steps++; }
+    CHECK(steps == cap - 1, "exactly cap entries are reachable");
+    CHECK(is(h.current(), pl("50")), "oldest kept entry is #50 (first 50 dropped)");
+    CHECK(is(h.forward(), pl("51")), "forward from the oldest works");
+    CHECK(is(h.back(), pl("50")), "back returns to the oldest");
+    // Pushing from the middle truncates forward, appends, and stays within the cap.
+    h.forward(); h.forward();
+    h.push(pl("new"));
+    CHECK(is(h.current(), pl("new")), "push after back: current is new");
+    CHECK(!h.canGoForward(), "push after back: forward cleared");
+    CHECK(is(h.back(), pl("52")), "push after back: back is the previous entry");
+    // Pushing at the cap boundary keeps the index on the new entry.
+    NavHistory g;
+    for (size_t i = 0; i < cap; i++) g.push(pl(std::to_string(i).c_str()));
+    g.push(pl("over"));
+    CHECK(is(g.current(), pl("over")), "push at cap: current is the new entry");
+    CHECK(is(g.back(), pl(std::to_string(cap - 1).c_str())), "push at cap: back is the previous newest");
+    size_t n = 2;   // "over" plus the entry already stepped back to
+    while (g.canGoBack()) { g.back(); n++; }
+    CHECK(n == cap, "push at cap: size stays at cap");
+    CHECK(is(g.current(), pl("1")), "push at cap: oldest (#0) dropped");
+}
+
 static void testBackForward() {
     g_context = "back/forward";
     NavHistory h;
@@ -329,6 +359,7 @@ int main() {
     testBandcamp();
     testRemoteAlbumMatch();
     testBackForward();
+    testHistoryCap();
     testPushTruncatesForward();
     testPushSameIsNoop();
     testEquality();

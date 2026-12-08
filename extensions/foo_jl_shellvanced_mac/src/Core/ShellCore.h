@@ -39,11 +39,14 @@ struct Destination {
 // (-1 when empty); entries after it form the forward stack.
 class NavHistory {
 public:
+    static constexpr size_t kMaxEntries = 200;   // oldest entries are dropped beyond this
+
     // No-op if equal to current; otherwise truncates the forward stack.
     void push(const Destination& d) {
         if (auto cur = current(); cur && *cur == d) return;
         entries_.resize(static_cast<size_t>(index_ + 1));
         entries_.push_back(d);
+        if (entries_.size() > kMaxEntries) entries_.erase(entries_.begin(), entries_.begin() + (entries_.size() - kMaxEntries));
         index_ = static_cast<long>(entries_.size()) - 1;
     }
 

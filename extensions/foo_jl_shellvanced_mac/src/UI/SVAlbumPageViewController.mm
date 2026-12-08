@@ -162,6 +162,7 @@ FB2K_SERVICE_FACTORY(sv_album_page_initquit);
 } // namespace
 
 @implementation SVAlbumPageViewController {
+    __weak NSWindow *_keyObservedWindow;   // the window whose key notification we observe (never object:nil)
     // Header
     NSImageView *_cover;
     NSTextField *_captionLabel;
@@ -460,6 +461,7 @@ FB2K_SERVICE_FACTORY(sv_album_page_initquit);
 
 - (void)viewDidLayout {
     [super viewDidLayout];
+    if (self.view.window != _keyObservedWindow) [self sv_updateKeyObserver];   // moved to another window
     const BOOL hide = NSWidth(_table.enclosingScrollView.frame) < kRatingColumnMinWidth;
     if (_ratingColumnAdded && _ratingColumn.hidden != hide) {
         _ratingColumn.hidden = hide;
@@ -506,17 +508,28 @@ FB2K_SERVICE_FACTORY(sv_album_page_initquit);
         });
 }
 
+// Observes key-window changes of this page's own window only: with no window nothing is registered
+// (an object:nil registration would fire for every window of the app).
+- (void)sv_updateKeyObserver {
+    NSWindow *window = self.view.window;
+    if (window == _keyObservedWindow) return;
+    [[NSNotificationCenter defaultCenter] removeObserver:self name:NSWindowDidBecomeKeyNotification object:nil];
+    _keyObservedWindow = window;
+    if (!window) return;
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(sv_refreshAllRatings)
+                                                 name:NSWindowDidBecomeKeyNotification object:window];
+}
+
 - (void)viewDidAppear {
     [super viewDidAppear];
     [self sv_refreshAllRatings];
-    [[NSNotificationCenter defaultCenter] removeObserver:self name:NSWindowDidBecomeKeyNotification object:nil];
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(sv_refreshAllRatings)
-                                                 name:NSWindowDidBecomeKeyNotification object:self.view.window];
+    [self sv_updateKeyObserver];
 }
 
 - (void)viewDidDisappear {
     [super viewDidDisappear];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:NSWindowDidBecomeKeyNotification object:nil];
+    _keyObservedWindow = nil;
 }
 
 // Re-reads the rating of this album's handles among `items` and reloads only the changed rows.

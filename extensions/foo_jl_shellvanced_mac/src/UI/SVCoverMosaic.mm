@@ -66,6 +66,16 @@ static void SVDrawFill(NSImage *img, NSRect dest) {
      respectFlipped:YES hints:@{NSImageHintInterpolation: @(NSImageInterpolationHigh)}];
 }
 
+// Bytes held by an image's bitmap reps (pixels x 4), for NSCache cost.
+static NSUInteger SVImageCost(NSImage *img) {
+    NSUInteger best = 0;
+    for (NSImageRep *r in img.representations) {
+        best = MAX(best, (NSUInteger)MAX(r.pixelsWide, 0) * (NSUInteger)MAX(r.pixelsHigh, 0) * 4);
+    }
+    if (best == 0) best = (NSUInteger)(img.size.width * img.size.height * 4);
+    return best;
+}
+
 // Square image of `points`, 2x backing pixels. 1 cover = full square, else 2x2 repeating in order.
 static NSImage *SVComposeMosaic(NSArray<NSImage *> *covers, CGFloat points) {
     if (covers.count == 0) return nil;
@@ -161,8 +171,10 @@ private:
     if ((self = [super init])) {
         _mosaicCache = [[NSCache alloc] init];
         _mosaicCache.countLimit = 64;
+        _mosaicCache.totalCostLimit = 24 * 1024 * 1024;
         _thumbCache = [[NSCache alloc] init];
         _thumbCache.countLimit = 400;
+        _thumbCache.totalCostLimit = 12 * 1024 * 1024;
         _pending = [NSMutableDictionary dictionary];
         _keysByPlaylist = [NSMutableDictionary dictionary];
         _shortcuts = [NSMutableDictionary dictionary];
@@ -321,7 +333,7 @@ private:
         } catch (...) { mosaic = nil; }
         dispatch_async(dispatch_get_main_queue(), ^{
             if (mosaic && fullKey) {
-                [self->_mosaicCache setObject:mosaic forKey:fullKey];
+                [self->_mosaicCache setObject:mosaic forKey:fullKey cost:SVImageCost(mosaic)];
                 NSMutableSet *set = self->_keysByPlaylist[name];
                 if (!set) { set = [NSMutableSet set]; self->_keysByPlaylist[name] = set; }
                 [set addObject:fullKey];
@@ -404,7 +416,7 @@ private:
 - (void)finishThumbnail:(NSString *)key image:(nullable NSImage *)image {
     if (_thumbsInFlight > 0) _thumbsInFlight--;
     if (_shutDown) return;
-    if (image) [_thumbCache setObject:image forKey:key];
+    if (image) [_thumbCache setObject:image forKey:key cost:SVImageCost(image)];
     else [_thumbMisses setObject:[NSNull null] forKey:key];
     SVThumbnailRequest *req = _thumbRequests[key];
     [_thumbRequests removeObjectForKey:key];

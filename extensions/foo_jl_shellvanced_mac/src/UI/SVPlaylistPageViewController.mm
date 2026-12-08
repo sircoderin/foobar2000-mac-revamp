@@ -212,6 +212,7 @@ bool SVPlaylistPageIsShutDown() { return g_pageShutDown; }
 
     // Live updates
     BOOL _reloadScheduled, _pendingStructural, _pendingData, _pendingRemoved;
+    BOOL _reloadDeferred;   // an edit arrived while the page was hidden: reload when it is shown again
     SVPlaylistPageObserver *_playlistObserver;
     SVPlaylistPagePlayObserver *_playObserver;
 
@@ -695,6 +696,11 @@ bool SVPlaylistPageIsShutDown() { return g_pageShutDown; }
     [self updateEnabledState];
 }
 
+- (void)viewDidAppear {
+    [super viewDidAppear];
+    [self flushDeferredReload];   // edits that arrived while the page had no window
+}
+
 - (void)viewDidLayout {
     [super viewDidLayout];
     const CGFloat w = NSWidth(_scroll.frame);
@@ -725,6 +731,7 @@ bool SVPlaylistPageIsShutDown() { return g_pageShutDown; }
         return;
     }
     if ([_playlistName isEqualToString:name] && _index != pfc_infinite) {
+        [self flushDeferredReload];
         if (!_cover.image) [self loadMosaic];   // a nil mosaic just asks again (cheap when cached)
         [self updateRatingColumn];
         return;
@@ -749,6 +756,7 @@ bool SVPlaylistPageIsShutDown() { return g_pageShutDown; }
 
 - (void)resetPendingUpdates {
     _pendingRemoved = _pendingStructural = _pendingData = NO;
+    _reloadDeferred = NO;
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(loadMosaic) object:nil];
 }
 
@@ -986,8 +994,30 @@ bool SVPlaylistPageIsShutDown() { return g_pageShutDown; }
     dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf performPendingReload]; });
 }
 
+// The shell is about to show this page (it is still hidden here): run the reload that was postponed.
+- (void)flushDeferredReload {
+    if (!_reloadDeferred) return;
+    _reloadDeferred = NO;
+    const BOOL removed = _pendingRemoved, structural = _pendingStructural, data = _pendingData;
+    _pendingRemoved = _pendingStructural = _pendingData = NO;
+    if (g_pageShutDown || (!removed && !structural && !data)) return;
+    if (removed) {
+        if (_playlistName) _index = SVFindPlaylistExact(SVToStd(_playlistName), _index);
+        if (_index == pfc_infinite) { [self clearPage]; return; }
+    }
+    [self reloadRowsKeepingSelection:YES];
+    if (removed || structural) [self scheduleMosaicLoad];
+    if (!_ratingColumnAdded) [self updateRatingColumn];
+}
+
 - (void)performPendingReload {
     _reloadScheduled = NO;
+    // Hidden page: keep the pending flags and snapshot once it is shown again (-flushDeferredReload).
+    if (!g_pageShutDown && (!self.isViewLoaded || !self.view.window || self.view.isHiddenOrHasHiddenAncestor)) {
+        _reloadDeferred = YES;
+        return;
+    }
+    _reloadDeferred = NO;
     const BOOL removed = _pendingRemoved, structural = _pendingStructural, data = _pendingData;
     _pendingRemoved = _pendingStructural = _pendingData = NO;
     if (g_pageShutDown) return;
