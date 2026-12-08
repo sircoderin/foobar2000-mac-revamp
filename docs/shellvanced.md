@@ -63,7 +63,7 @@ Holding ⌘ alone for 0.5 s shows the shortcut at the right of the pinned sideba
 
 ## Recommended layout
 
-Replace `~/Library/foobar2000-v2/UI-Layout.txt` with this (back up the old one first). Queue Manager, LibVanced and Playlist Organizer are no longer needed in the layout.
+Replace `~/Library/foobar2000-v2/UI-Layout.txt` with this (back up the old one first). Queue Manager, LibVanced and Playlist Organizer are no longer needed in the layout. PlayVanced now restores playback (playing track, position and queue) after a restart, so Queue Manager can be uninstalled.
 
 ```
 splitter horizontal style=thin

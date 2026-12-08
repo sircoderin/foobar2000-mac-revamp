@@ -1,4 +1,5 @@
 #import "PlayVancedCallbacks.h"
+#import "PVResume.h"
 #import "../Core/ArtworkFetcher.h"
 #import "../UI/PlayVancedController.h"
 #import "../../../../shared/UpNext.h"
@@ -180,22 +181,27 @@ public:
 
     void on_playback_new_track(metadb_handle_ptr p_track) override {
         PlayVancedCallbackManager::instance().onPlaybackNewTrack(p_track);
+        PVResume_onNewTrack(p_track);
     }
 
     void on_playback_stop(play_control::t_stop_reason p_reason) override {
         PlayVancedCallbackManager::instance().onPlaybackStop(p_reason);
+        PVResume_onStop(p_reason);
     }
 
     void on_playback_pause(bool p_state) override {
         PlayVancedCallbackManager::instance().onPlaybackPause(p_state);
+        PVResume_onPause(p_state);
     }
 
     void on_playback_time(double p_time) override {
         PlayVancedCallbackManager::instance().onPlaybackTime(p_time);
+        PVResume_onTime(p_time);
     }
 
     void on_playback_seek(double p_time) override {
         PlayVancedCallbackManager::instance().onPlaybackSeek(p_time);
+        PVResume_onSeek(p_time);
     }
 
     void on_playback_starting(play_control::t_track_command p_command, bool p_paused) override {
@@ -309,6 +315,7 @@ class playvanced_queue_callback : public playback_queue_callback {
 public:
     void on_changed(t_change_origin) override {
         PlayVancedCallbackManager::instance().onUpNextChanged();
+        PVResume_onQueueChanged();
     }
 };
 

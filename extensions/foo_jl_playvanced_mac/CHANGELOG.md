@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- **Resume after restart**: The playing track comes back paused at its position with the queue and continuation playlist; saved every 15 s and after changes, so a crash loses little; replaces Queue Manager's restore.
 - **Background spectrum**: Winamp-style 75-band analyser behind the bar while playing, in colours from the album art; off by default, enable and set its opacity in Preferences > Display > PlayVanced (or right-click empty bar space).
 - **Visualizer button**: Waveform button between Now Playing and Full Screen opens or closes the Visualizer page; lit while shown; hidden when ShellVanced or MilkVanced is missing; hides before Now Playing on narrow bars.
 - **Full screen button**: Last button at the right end of the bar toggles Now Playing full screen; lit while active; hidden when ShellVanced isn't in the layout.

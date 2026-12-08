@@ -6,6 +6,7 @@
 #import "../Core/ArtworkFetcher.h"
 #import "PlayVancedShortcuts.h"
 #import "PVSpectrumFeed.h"
+#import "PVResume.h"
 
 JL_COMPONENT_ABOUT(
     "PlayVanced",
@@ -67,9 +68,11 @@ public:
     void on_init() override {
         console::info("[PlayVanced] Component initialized");
         PlayVancedShortcuts_install();
+        PVResume_onInit();
     }
 
     void on_quit() override {
+        PVResume_onQuit();
         PlayVancedShortcuts_uninstall();
         [PVSpectrumFeed shutdownShared];
     }
