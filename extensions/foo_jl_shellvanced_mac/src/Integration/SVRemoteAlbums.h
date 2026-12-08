@@ -51,6 +51,16 @@ NSArray<NSString *> *SVWishlistOnlyArtists(NSArray<NSString *> *libraryNames);
 /// Wishlist albums credited to the artist, or sold by the label (not on this Mac).
 NSArray<NSDictionary *> *SVWishlistAlbumsByArtist(NSString *name);
 
+/// Immutable wishlist state for background threads (the list is an immutable snapshot, the entries a copy).
+@interface SVWishlistSnapshot : NSObject
+@property (nonatomic, readonly) NSArray<NSDictionary *> *list;   // compare by identity to detect a change
+/// Same as SVWishlistAlbumsByArtist, any thread.
+- (NSArray<NSDictionary *> *)albumsByArtist:(NSString *)name;
+@end
+
+/// Main thread. The current wishlist snapshot (the same object until the wishlist changes).
+SVWishlistSnapshot *SVWishlistCurrentSnapshot(void);
+
 /// The purchases or the wishlist hold at least one album: the lists have loaded.
 BOOL SVBandcampHasAlbums(void);
 

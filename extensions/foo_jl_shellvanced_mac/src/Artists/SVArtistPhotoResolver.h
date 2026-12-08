@@ -60,6 +60,9 @@ typedef NS_ENUM(NSInteger, SVPhotoKind) { SVPhotoNone, SVPhotoReal, SVPhotoCover
 /// Decodes and downscales (long side <= 512 px); nil when not an image.
 NSImage *_Nullable SVDecodeImage(NSData *_Nullable data);
 NSImage *SVDownscaledImage(NSImage *img);
+/// ImageIO decode at most `maxPixels` on the long side (smaller images keep native size); size in points == pixels.
+NSImage *_Nullable SVDecodeImageData(NSData *_Nullable data, CGFloat maxPixels);
+NSImage *_Nullable SVDecodeImageAtURL(NSURL *_Nullable url, CGFloat maxPixels);
 /// Banner: decodes `data`, downscales so the long side is <= 2000 px, returns JPEG (quality 0.85); nil when not an image.
 NSData *_Nullable SVBannerJPEGData(NSData *_Nullable data);
 

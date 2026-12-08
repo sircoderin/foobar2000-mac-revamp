@@ -26,6 +26,7 @@
 #import "SVArtistPhotoResolver.h"
 #import "SVSpotifyClient.h"
 #import "SVSoundCloudClient.h"
+#import "SVDeezerClient.h"
 #include "../Integration/SVRemoteAlbums.h"
 #include "SoundCloudMatchCore.h"
 #include "../Core/BrandLinkCore.h"
@@ -33,8 +34,14 @@
 #include "../../../../shared/ArtistNames.h"
 
 #import <CommonCrypto/CommonDigest.h>
+#include <atomic>
 
 NSNotificationName const SVArtistImagesDidChangeNotification = @"SVArtistImagesDidChangeNotification";
+
+// Set by -shutdown (foobar2000 on_quit): background paths stop touching foobar2000 services.
+static std::atomic<bool> g_artistShutDown{false};
+static const NSUInteger kSpotifyMaxActive = 2;       // concurrent resolveSpotify runs
+static const NSUInteger kSpotifyMaxWaiting = 300;    // queued (name, key) pairs
 
 static const NSTimeInterval kNegativeTTL = 30.0 * 24 * 60 * 60;
 // Bump when the matching rules change so stored negatives (Deezer and sp:) are re-checked once.
@@ -146,7 +153,12 @@ static const NSUInteger kMaxTransientEntries = 2000;
     NSMutableDictionary<NSString *, NSNumber *> *_negative;  // key -> epoch; _diskQueue only
     BOOL _negativeSavePending;                               // _diskQueue only
     BOOL _exportPending;                            // main thread only
-    NSMutableSet<NSString *> *_spotifyInFlight;     // main thread only: keys with a background Spotify lookup
+    NSMutableSet<NSString *> *_spotifyInFlight;     // main thread only: keys waiting for or running a Spotify lookup
+    NSMutableArray<NSArray<NSString *> *> *_spotifyWaiting;  // main thread only: [name, key], urgent first
+    NSUInteger _spotifyActive;                      // main thread only: running resolveSpotify calls
+    dispatch_queue_t _exportQueue;                  // serial: builds the library evidence JSON off the main thread
+    NSUInteger _lastExportSerial;                   // main thread: library snapshot of the last export
+    NSArray *_lastExportWishlist;                   // main thread: wishlist list (identity) of the last export
     NSMutableSet<NSString *> *_scInFlight;          // main thread only: keys with a background SoundCloud lookup
     NSMutableSet<NSString *> *_oembedInFlight;      // main thread only
     NSCache<NSString *, NSImage *> *_bannerCache;   // main thread only: key -> banner
@@ -180,6 +192,8 @@ static const NSUInteger kMaxTransientEntries = 2000;
         _roundCache.totalCostLimit = 32 * 1024 * 1024;
         _transient = [NSMutableDictionary dictionary];
         _spotifyInFlight = [NSMutableSet set];
+        _spotifyWaiting = [NSMutableArray array];
+        _exportQueue = dispatch_queue_create("foo_jl_shellvanced.artistimages.export", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
         _scInFlight = [NSMutableSet set];
         _oembedInFlight = [NSMutableSet set];
         _bannerCache = [[NSCache alloc] init];
@@ -457,22 +471,22 @@ static NSString *const kSoundCloudNegPrefix = @"sc:";
 typedef NS_ENUM(NSInteger, SVCachedSource) { SVCachedNone, SVCachedSoundCloud, SVCachedSpotify, SVCachedDeezer, SVCachedSoundCloudProbable, SVCachedCoverLike };
 
 static NSImage *LoadDownscaled(NSURL *url) {
-    NSImage *img = [[NSImage alloc] initWithContentsOfURL:url];
-    return (img && img.size.width > 0 && img.size.height > 0) ? SVDownscaledImage(img) : nil;
+    return url ? SVDecodeImageAtURL(url, 512.0) : nil;   // ImageIO: never a full-size bitmap
 }
 
-// Evidence for one artist from the library snapshot. Main thread.
-static SVArtistEvidence *EvidenceFor(NSString *name) {
-    SVArtistLibrary *lib = [SVArtistLibrary shared];
+// Evidence for one artist from an immutable library snapshot (+ wishlist snapshot): any thread. `script` is the
+// compiled "%title%" (empty = compiled per call).
+static SVArtistEvidence *EvidenceFromSnapshot(SVArtistLibrarySnapshot *lib, SVWishlistSnapshot *wishlist, NSString *name,
+                                              titleformat_object::ptr script) {
     SVArtistEvidence *e = [[SVArtistEvidence alloc] init];
     e.name = name;
     e.albumTitles = [lib albumTitlesForArtist:name];
-    e.userTitles = [lib userTitlesForArtist:name];
+    e.userTitles = [lib userTitlesForArtist:name script:script];
     e.coArtistKeys = [lib coArtistKeysForArtist:name];
     e.collabStrings = [lib collabStringsForArtist:name];
     if (e.userTitles.count == 0) {   // known only from the wishlist: its titles tell artists of one name apart
         NSMutableArray<NSString *> *albums = [NSMutableArray array], *titles = [NSMutableArray array];
-        for (NSDictionary *a in SVWishlistAlbumsByArtist(name)) {
+        for (NSDictionary *a in [wishlist albumsByArtist:name]) {
             if ([a[@"title"] isKindOfClass:[NSString class]]) { [albums addObject:a[@"title"]]; [titles addObject:a[@"title"]]; }
             if (![a[@"tracks"] isKindOfClass:[NSArray class]]) continue;
             for (NSDictionary *t in a[@"tracks"])
@@ -481,6 +495,12 @@ static SVArtistEvidence *EvidenceFor(NSString *name) {
         if (titles.count) { e.albumTitles = albums; e.userTitles = titles; }
     }
     return e;
+}
+
+// Evidence for one artist from the current library snapshot. Main thread.
+static SVArtistEvidence *EvidenceFor(NSString *name) {
+    return EvidenceFromSnapshot([[SVArtistLibrary shared] currentSnapshot], SVWishlistCurrentSnapshot(), name,
+                                titleformat_object::ptr());
 }
 
 static BOOL IsStrongStatusName(NSString *s) { return [s isEqualToString:@"Followed"] || [s isEqualToString:@"Confirmed"]; }
@@ -512,6 +532,7 @@ static BOOL IsStrongStatusName(NSString *s) { return [s isEqualToString:@"Follow
 - (void)loadForName:(NSString *)name key:(NSString *)key {
     NSString *scStatus = _scMap[key][@"status"];
     [_workQueue addOperationWithBlock:^{
+        if (g_artistShutDown.load()) return;
         SVCachedSource source = SVCachedNone;
         NSImage *img = [self loadBestForKey:key scStatus:scStatus source:&source];
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -531,6 +552,7 @@ static BOOL IsStrongStatusName(NSString *s) { return [s isEqualToString:@"Follow
 - (void)reloadBestForName:(NSString *)name key:(NSString *)key {
     NSString *scStatus = _scMap[key][@"status"];
     [_workQueue addOperationWithBlock:^{
+        if (g_artistShutDown.load()) return;
         SVCachedSource source = SVCachedNone;
         NSImage *img = [self loadBestForKey:key scStatus:scStatus source:&source];
         if (!img) return;
@@ -750,7 +772,7 @@ static BOOL IsStrongStatusName(NSString *s) { return [s isEqualToString:@"Follow
     if ([_bannerAbsent containsObject:key]) return nil;
     NSURL *url = [self bannerURLForKey:key];
     if ([[NSFileManager defaultManager] fileExistsAtPath:url.path])
-        img = [[NSImage alloc] initWithContentsOfURL:url];
+        img = SVDecodeImageAtURL(url, 2000.0);   // ImageIO: the stored banner is <= 2000 px already
     if (img && img.size.width > 0 && img.size.height > 0) {
         [_bannerCache setObject:img forKey:key cost:CostOf(img)];
         return img;
@@ -905,37 +927,84 @@ static BOOL IsStrongStatusName(NSString *s) { return [s isEqualToString:@"Follow
 // a fresh sp: miss exists, Spotify is unavailable, or a lookup for this artist is already running.
 // The UI is never held up: whatever is cached/fallback is shown, then replaced when the photo lands.
 - (void)maybeResolveSpotifyForName:(NSString *)name key:(NSString *)key {
+    if (g_artistShutDown.load()) return;
     if (!shell_config::getBool(shell_config::kSpotifyWebSearch, false)) return;
     SVSpotifyClient *sp = [SVSpotifyClient shared];
     if (!sp.isAvailable) return;
     if (IsStrongStatusName(_scMap[key][@"status"])) return;
-    if ([_spotifyInFlight containsObject:key]) return;
+    if ([_spotifyInFlight containsObject:key]) {
+        if ([self isUrgentKey:key]) [self promoteWaitingSpotifyKey:key];   // the header jumps ahead of the waiting ones
+        return;
+    }
     [_spotifyInFlight addObject:key];
-    const NSUInteger gen = sp.generation;
     NSString *spKey = [kSpotifyNegPrefix stringByAppendingString:key];
     [self isNegativeKey:spKey completion:^(BOOL negative) {
-        if (negative) { [self->_spotifyInFlight removeObject:key]; return; }
-        [[SVArtistPhotoResolver shared] resolveSpotify:EvidenceFor(name) urgent:[self isUrgentKey:key]
-                                            completion:^(SVPhotoOutcome *o) {
-            [self->_spotifyInFlight removeObject:key];
-            NSString *result;
-            if (o.kind == SVPhotoReal && o.image) {
-                result = @"real";
-                NSURL *dest = [self spotifyPhotoURLForKey:key];
-                NSData *data = o.data;
-                dispatch_async(self->_diskQueue, ^{
-                    [data writeToURL:dest atomically:YES];
-                    dispatch_async(dispatch_get_main_queue(), ^{ [self reloadBestForName:name key:key]; });
-                });
-            } else if (o.verifiedMiss) {
-                result = @"miss";
-                if (gen == [SVSpotifyClient shared].generation) [self recordNegativeKey:spKey];
-            } else {
-                result = o.status == SVSpotifyStatusUnavailable ? @"skipped"
-                       : [NSString stringWithFormat:@"failed (status %ld)", (long)o.status];  // retried next session
-            }
-            [self logOutcome:o artist:name service:@"spotify" result:result];
-        }];
+        if (negative || g_artistShutDown.load()) { [self->_spotifyInFlight removeObject:key]; return; }
+        [self enqueueSpotifyName:name key:key];
+    }];
+}
+
+- (void)promoteWaitingSpotifyKey:(NSString *)key {
+    for (NSUInteger i = 0; i < _spotifyWaiting.count; i++) {
+        if (![_spotifyWaiting[i][1] isEqualToString:key]) continue;
+        NSArray<NSString *> *item = _spotifyWaiting[i];
+        [_spotifyWaiting removeObjectAtIndex:i];
+        [_spotifyWaiting insertObject:item atIndex:0];
+        return;
+    }
+}
+
+// Only (name, key) strings wait; the evidence is built when the run starts. At most kSpotifyMaxWaiting wait:
+// the oldest non-urgent one is dropped (and may be requested again later; nothing is recorded).
+- (void)enqueueSpotifyName:(NSString *)name key:(NSString *)key {
+    NSArray<NSString *> *item = @[name, key];
+    if ([self isUrgentKey:key]) [_spotifyWaiting insertObject:item atIndex:0]; else [_spotifyWaiting addObject:item];
+    while (_spotifyWaiting.count > kSpotifyMaxWaiting) {
+        NSUInteger victim = NSNotFound;
+        for (NSUInteger i = 0; i < _spotifyWaiting.count; i++)
+            if (![self isUrgentKey:_spotifyWaiting[i][1]]) { victim = i; break; }
+        if (victim == NSNotFound) break;
+        [_spotifyInFlight removeObject:_spotifyWaiting[victim][1]];
+        [_spotifyWaiting removeObjectAtIndex:victim];
+    }
+    [self pumpSpotify];
+}
+
+// Starts waiting lookups while fewer than kSpotifyMaxActive run. Main thread.
+- (void)pumpSpotify {
+    while (!g_artistShutDown.load() && _spotifyActive < kSpotifyMaxActive && _spotifyWaiting.count) {
+        NSArray<NSString *> *item = _spotifyWaiting.firstObject;
+        [_spotifyWaiting removeObjectAtIndex:0];
+        [self startSpotifyName:item[0] key:item[1]];
+    }
+}
+
+- (void)startSpotifyName:(NSString *)name key:(NSString *)key {
+    _spotifyActive++;
+    const NSUInteger gen = [SVSpotifyClient shared].generation;
+    NSString *spKey = [kSpotifyNegPrefix stringByAppendingString:key];
+    [[SVArtistPhotoResolver shared] resolveSpotify:EvidenceFor(name) urgent:[self isUrgentKey:key]
+                                        completion:^(SVPhotoOutcome *o) {
+        [self->_spotifyInFlight removeObject:key];
+        NSString *result;
+        if (o.kind == SVPhotoReal && o.image) {
+            result = @"real";
+            NSURL *dest = [self spotifyPhotoURLForKey:key];
+            NSData *data = o.data;
+            dispatch_async(self->_diskQueue, ^{
+                [data writeToURL:dest atomically:YES];
+                dispatch_async(dispatch_get_main_queue(), ^{ [self reloadBestForName:name key:key]; });
+            });
+        } else if (o.verifiedMiss) {
+            result = @"miss";
+            if (gen == [SVSpotifyClient shared].generation) [self recordNegativeKey:spKey];
+        } else {
+            result = o.status == SVSpotifyStatusUnavailable ? @"skipped"
+                   : [NSString stringWithFormat:@"failed (status %ld)", (long)o.status];  // retried next session
+        }
+        [self logOutcome:o artist:name service:@"spotify" result:result];
+        if (self->_spotifyActive > 0) self->_spotifyActive--;
+        [self pumpSpotify];
     }];
 }
 
@@ -993,25 +1062,42 @@ static const unsigned long long kLogKeepBytes = 512 * 1024;
     });
 }
 
-// Gathers on the main thread (the library is main-thread only), serializes and writes on the disk queue.
-// Coalesced: a burst of library changes writes once.
+// Captures only immutable inputs on the main thread (library snapshot, wishlist snapshot, compiled %title%); the
+// evidence of every artist and the JSON are built on the export queue. Coalesced: a burst of library changes
+// exports once, and nothing is written when neither the library nor the wishlist changed since the last export.
 - (void)scheduleLibraryExport {
-    if (_exportPending) return;
+    if (_exportPending || g_artistShutDown.load()) return;
     _exportPending = YES;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         self->_exportPending = NO;
-        NSMutableArray<NSDictionary *> *artists = [NSMutableArray array];
-        for (NSString *name in [SVArtistLibrary shared].artistNames) [artists addObject:[EvidenceFor(name) dictionary]];
+        if (g_artistShutDown.load()) return;
+        SVArtistLibrarySnapshot *lib = [[SVArtistLibrary shared] currentSnapshot];
+        SVWishlistSnapshot *wishlist = SVWishlistCurrentSnapshot();
+        if (lib.serial == self->_lastExportSerial && wishlist.list == self->_lastExportWishlist) return;
+        self->_lastExportSerial = lib.serial;
+        self->_lastExportWishlist = wishlist.list;
+        titleformat_object::ptr script;
+        try { script = titleformat_compiler::get()->compile_force("%title%"); } catch (...) {}
         NSURL *url = [self->_cacheDir URLByAppendingPathComponent:@"library-evidence.json"];
-        dispatch_async(self->_diskQueue, ^{
-            NSData *data = [NSJSONSerialization dataWithJSONObject:@{@"version": @1, @"artists": artists} options:0 error:nil];
-            [data writeToURL:url atomically:YES];
+        dispatch_async(self->_exportQueue, ^{
+            @autoreleasepool {
+                NSMutableArray<NSDictionary *> *artists = [NSMutableArray arrayWithCapacity:lib.artistNames.count];
+                for (NSString *name in lib.artistNames) {
+                    if (g_artistShutDown.load()) return;
+                    [artists addObject:[EvidenceFromSnapshot(lib, wishlist, name, script) dictionary]];
+                }
+                NSData *data = [NSJSONSerialization dataWithJSONObject:@{@"version": @1, @"artists": artists} options:0 error:nil];
+                dispatch_async(self->_diskQueue, ^{ [data writeToURL:url atomically:YES]; });
+            }
         });
     });
 }
 
 - (void)spotifyCredentialsDidChange {
     NSAssert([NSThread isMainThread], @"main thread only");
+    // Waiting lookups belong to the old credentials; asked for again on demand (so no longer in flight either).
+    for (NSArray<NSString *> *item in _spotifyWaiting) [_spotifyInFlight removeObject:item[1]];
+    [_spotifyWaiting removeAllObjects];
     dispatch_async(_diskQueue, ^{
         NSMutableDictionary *store = [self negativeStoreLocked];
         for (NSString *k in [store allKeys])
@@ -1034,6 +1120,7 @@ static const unsigned long long kLogKeepBytes = 512 * 1024;
 
 // Step 5: newest album cover, else placeholder.
 - (void)fallbackForName:(NSString *)name key:(NSString *)key cacheResult:(BOOL)cache {
+    if (g_artistShutDown.load()) return;
     // Probe several tracks (newest album first, one per album): the newest release often has no art, or an
     // empty album tag leaves no "newest album" at all.
     metadb_handle_list handles = [[SVArtistLibrary shared] coverProbeHandlesForArtist:name];
@@ -1052,6 +1139,7 @@ static const unsigned long long kLogKeepBytes = 512 * 1024;
     [_workQueue addOperationWithBlock:^{
         NSImage *cover = nil;
         for (size_t i = 0; i < handles.get_count() && !cover; i++) {
+            if (g_artistShutDown.load()) return;   // foobar2000 is quitting: no album art / metadb calls
             try {
                 abort_callback_dummy abort;
                 auto manager = album_art_manager_v2::get();
@@ -1065,10 +1153,33 @@ static const unsigned long long kLogKeepBytes = 512 * 1024;
                     cover = SVDecodeImage([NSData dataWithBytes:art->data() length:art->size()]);
             } catch (...) {}
         }
+        if (g_artistShutDown.load()) return;
         dispatch_async(dispatch_get_main_queue(), ^{
             [self finishKey:key name:name source:cover cache:cache];
         });
     }];
 }
 
+// foobar2000 on_quit (main thread): background work stops touching foobar2000 services and the network.
+// Queued photo operations are cancelled and never call back; the clients complete their queued jobs with a
+// failure status (nothing is recorded for those). No session is invalidated, so no handler can touch freed state.
+- (void)shutdown {
+    g_artistShutDown = true;
+    [_workQueue cancelAllOperations];
+    [_spotifyWaiting removeAllObjects];
+    [_spotifyInFlight removeAllObjects];
+    [[SVSpotifyClient shared] shutdown];
+    [[SVSoundCloudClient shared] shutdown];
+    [[SVDeezerClient shared] shutdown];
+}
+
 @end
+
+namespace {
+// Stops the photo pipeline while foobar2000's services still exist.
+class sv_artist_images_initquit : public initquit {
+public:
+    void on_quit() override { [[SVArtistImageProvider shared] shutdown]; }
+};
+FB2K_SERVICE_FACTORY(sv_artist_images_initquit);
+}  // namespace

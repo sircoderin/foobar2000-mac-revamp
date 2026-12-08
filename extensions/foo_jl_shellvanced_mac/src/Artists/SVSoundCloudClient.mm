@@ -5,6 +5,7 @@
 
 #import "SVSoundCloudClient.h"
 #import "SVRedirectGuard.h"
+#include <atomic>
 #include "SpotifyMatchCore.h"  // clampBlockUntil, parseRetryAfter
 
 static NSString *const kApiBase = @"https://api-v2.soundcloud.com";
@@ -87,6 +88,7 @@ static const int kFollowsCacheVersion = 2;
     NSInteger _requests;           // _stateLock
     NSString *_clientId;           // worker only
     NSDate *_lastRequestStart;     // worker only
+    std::atomic<bool> _shutDown;   // set by -shutdown (foobar2000 quit): no more network, queued jobs drain as Failed
 }
 
 + (instancetype)shared {
@@ -147,6 +149,7 @@ static const int kFollowsCacheVersion = 2;
 
 // Paced synchronous GET. Returns nil data on transport error. A 429 is recorded here (block persisted).
 - (NSData *)fetch:(NSURL *)url accept:(NSString *)accept response:(NSHTTPURLResponse **)outResp {
+    if (_shutDown.load()) { if (outResp) *outResp = nil; return nil; }
     if (_lastRequestStart) {
         const NSTimeInterval wait = kMinSpacing + [_lastRequestStart timeIntervalSinceNow];  // negative interval
         if (wait > 0) [NSThread sleepForTimeInterval:wait];
@@ -377,6 +380,15 @@ static NSURLQueryItem *Q(NSString *n, NSString *v) { return [NSURLQueryItem quer
     });
 }
 
+// Quit: refuse new requests and cancel the running ones; queued jobs complete with Failed without network.
+- (void)shutdown {
+    _shutDown = true;
+    for (NSURLSession *s in @[_session, _cdnSession])
+        [s getTasksWithCompletionHandler:^(NSArray *data, NSArray *up, NSArray *down) {
+            for (NSURLSessionTask *t in data) [t cancel];
+        }];
+}
+
 - (void)downloadImageAtURL:(NSURL *)url completion:(void (^)(NSData *_Nullable))completion {
     static NSArray<NSString *> *hosts;
     static SVRedirectGuard *guard;
@@ -385,7 +397,7 @@ static NSURLQueryItem *Q(NSString *n, NSString *v) { return [NSURLQueryItem quer
         hosts = @[@"sndcdn.com"];
         guard = [SVRedirectGuard guardWithHosts:hosts];
     });
-    if (![SVRedirectGuard url:url isAllowedForHosts:hosts]) { completion(nil); return; }
+    if (_shutDown.load() || ![SVRedirectGuard url:url isAllowedForHosts:hosts]) { completion(nil); return; }
     NSURLSessionDataTask *task = [_cdnSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *r, NSError *error) {
         const NSInteger status = [r isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)r).statusCode : 0;
         completion((error || status != 200) ? nil : data);

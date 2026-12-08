@@ -89,6 +89,35 @@ NSArray<NSString *> *SVWishlistOnlyArtists(NSArray<NSString *> *libraryNames) {
     return out;
 }
 
+// Immutable copy of the wishlist list plus its parsed entries: safe to read from any thread.
+@implementation SVWishlistSnapshot {
+    std::shared_ptr<const std::vector<wishlistcore::Entry>> _entries;
+}
+- (instancetype)initWithList:(NSArray<NSDictionary *> *)list entries:(std::vector<wishlistcore::Entry>)entries {
+    if ((self = [super init])) {
+        _list = list;
+        _entries = std::make_shared<const std::vector<wishlistcore::Entry>>(std::move(entries));
+    }
+    return self;
+}
+- (NSArray<NSDictionary *> *)albumsByArtist:(NSString *)name {
+    if (name.length == 0) return @[];
+    NSMutableArray<NSDictionary *> *out = [NSMutableArray array];
+    for (size_t i : wishlistcore::albumsBy(name.UTF8String ?: "", *_entries))
+        if (i < _list.count) [out addObject:_list[i]];
+    return out;
+}
+@end
+
+SVWishlistSnapshot *SVWishlistCurrentSnapshot(void) {
+    static SVWishlistSnapshot *cached;
+    NSArray<NSDictionary *> *list = SVWishlistList();
+    if (cached && cached.list == list) return cached;
+    std::vector<wishlistcore::Entry> entries = SVWishlistEntries();   // copy: the static one is main-thread scratch
+    cached = [[SVWishlistSnapshot alloc] initWithList:list entries:std::move(entries)];
+    return cached;
+}
+
 NSArray<NSDictionary *> *SVWishlistAlbumsByArtist(NSString *name) {
     if (name.length == 0) return @[];
     NSArray<NSDictionary *> *list = SVWishlistList();

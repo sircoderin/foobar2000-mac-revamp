@@ -6,6 +6,7 @@
 #import "SVDeezerClient.h"
 #import "SVRateLimiter.h"
 #import "SVRedirectGuard.h"
+#include <atomic>
 
 static NSString *const kSVDeezerApiHost = @"api.deezer.com";
 static NSString *const kSVDeezerUserAgent = @"foobar2000-component";
@@ -16,6 +17,7 @@ static const NSTimeInterval kSVDeezerTokenWait = 10.0;
     NSURLSession *_session;
     SVRateLimiter *_limiter;
     dispatch_queue_t _queue;  // serial: waits for rate-limit tokens off the main thread
+    std::atomic<bool> _shutDown;   // set by -shutdown (foobar2000 quit)
 }
 
 + (instancetype)shared {
@@ -45,6 +47,7 @@ static const NSTimeInterval kSVDeezerTokenWait = 10.0;
 - (void)request:(NSURL *)url redirectGuard:(SVRedirectGuard *_Nullable)guard
      completion:(void (^)(NSData *_Nullable data))completion {
     dispatch_async(_queue, ^{
+        if (self->_shutDown.load()) { completion(nil); return; }
         if (![self->_limiter acquireWithTimeout:kSVDeezerTokenWait]) { completion(nil); return; }
         NSURLSessionDataTask *task = [self->_session dataTaskWithURL:url
             completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
@@ -55,6 +58,14 @@ static const NSTimeInterval kSVDeezerTokenWait = 10.0;
         if (guard) task.delegate = guard;  // re-checks the host on every redirect
         [task resume];
     });
+}
+
+// Quit: refuse new requests, cancel the running ones; queued ones complete with nil (a failure, never cached as a miss).
+- (void)shutdown {
+    _shutDown = true;
+    [_session getTasksWithCompletionHandler:^(NSArray *data, NSArray *up, NSArray *down) {
+        for (NSURLSessionTask *t in data) [t cancel];
+    }];
 }
 
 static NSURL *APIURL(NSString *path, NSArray<NSURLQueryItem *> *items) {

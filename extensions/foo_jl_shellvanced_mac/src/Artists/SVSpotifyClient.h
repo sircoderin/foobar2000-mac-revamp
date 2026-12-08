@@ -86,6 +86,9 @@ typedef NS_ENUM(NSInteger, SVSpotifyStatus) {
 /// of the body. Never contains credentials.
 @property (nonatomic, copy, nullable) void (^rateLimitLogger)(NSString *line);
 
+/// foobar2000 quit: cancels running requests, refuses new ones; queued jobs complete with Failed without network.
+- (void)shutdown;
+
 @end
 
 NS_ASSUME_NONNULL_END

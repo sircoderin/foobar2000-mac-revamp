@@ -80,6 +80,60 @@ std::shared_ptr<const labelcore::Lookup> Labels() {
 
 NSString *NS(const std::string &s) { return [NSString stringWithUTF8String:s.c_str()] ?: @""; }
 
+const artistindex::ArtistEntry *EntryIn(const Snapshot &snap, NSString *name) {
+    if (name.length == 0) return nullptr;
+    auto it = snap.byKey.find(artistnames::artistKey(std::string(name.UTF8String)));
+    return it == snap.byKey.end() ? nullptr : &snap.entries[it->second];
+}
+
+NSArray<NSString *> *AlbumTitlesIn(const Snapshot &snap, NSString *name) {
+    NSMutableArray<NSString *> *titles = [NSMutableArray array];
+    const auto *e = EntryIn(snap, name);
+    if (!e) return titles;
+    for (const auto &a : e->ownedAlbums) [titles addObject:NS(a)];
+    for (const auto &a : e->appearsOnAlbums) [titles addObject:NS(a)];
+    return titles;
+}
+
+NSArray<NSString *> *UserTitlesIn(const Snapshot &snap, NSString *name, titleformat_object::ptr script) {
+    NSMutableArray<NSString *> *titles = [NSMutableArray array];
+    const auto *e = EntryIn(snap, name);
+    if (!e) return titles;
+    for (const auto &a : e->ownedAlbums) [titles addObject:NS(a)];
+    for (const auto &a : e->appearsOnAlbums) [titles addObject:NS(a)];
+    try {
+        if (script.is_empty()) script = titleformat_compiler::get()->compile_force("%title%");
+        pfc::string8 out;
+        for (size_t idx : e->trackIndices) {
+            if (idx >= snap.localCount) continue;   // streamed songs: no tag lookups, nothing leaves the Mac
+            out.reset();
+            snap.handles[idx]->format_title(nullptr, out, script, nullptr);
+            if (out.length()) [titles addObject:[NSString stringWithUTF8String:out.c_str()] ?: @""];
+        }
+    } catch (...) {}
+    return titles;
+}
+
+NSArray<NSString *> *CoArtistKeysIn(const Snapshot &snap, NSString *name) {
+    NSMutableArray<NSString *> *out = [NSMutableArray array];
+    const auto *e = EntryIn(snap, name);
+    if (!e) return out;
+    auto it = snap.coArtists.find(e->key);
+    if (it == snap.coArtists.end()) return out;
+    for (const auto &k : it->second.keys) [out addObject:NS(k)];
+    return out;
+}
+
+NSArray<NSString *> *CollabStringsIn(const Snapshot &snap, NSString *name) {
+    NSMutableArray<NSString *> *out = [NSMutableArray array];
+    const auto *e = EntryIn(snap, name);
+    if (!e) return out;
+    auto it = snap.coArtists.find(e->key);
+    if (it == snap.coArtists.end()) return out;
+    for (const auto &s : it->second.collabStrings) [out addObject:NS(s)];
+    return out;
+}
+
 }  // namespace
 
 @class SVArtistLibrary;
@@ -101,8 +155,23 @@ private:
 };
 }  // namespace
 
+@implementation SVArtistLibrarySnapshot {
+    std::shared_ptr<const Snapshot> _snap;
+}
+- (instancetype)initWithSnapshot:(std::shared_ptr<const Snapshot>)snap names:(NSArray<NSString *> *)names serial:(NSUInteger)serial {
+    if ((self = [super init])) { _snap = std::move(snap); _artistNames = names; _serial = serial; }
+    return self;
+}
+- (NSArray<NSString *> *)userTitlesForArtist:(NSString *)name script:(titleformat_object::ptr)script { return UserTitlesIn(*_snap, name, script); }
+- (NSArray<NSString *> *)albumTitlesForArtist:(NSString *)name { return AlbumTitlesIn(*_snap, name); }
+- (NSArray<NSString *> *)coArtistKeysForArtist:(NSString *)name { return CoArtistKeysIn(*_snap, name); }
+- (NSArray<NSString *> *)collabStringsForArtist:(NSString *)name { return CollabStringsIn(*_snap, name); }
+@end
+
 @implementation SVArtistLibrary {
     std::shared_ptr<const Snapshot> _snapshot;
+    SVArtistLibrarySnapshot *_snapshotObject;   // wraps _snapshot + _names, replaced together
+    NSUInteger _publishedSerial;
     std::unique_ptr<SVLibraryListener> _listener;
     NSArray<NSString *> *_names;
     NSSet<NSString *> *_songArtistKeys;
@@ -126,6 +195,7 @@ private:
         _names = @[];
         _songArtistKeys = [NSSet set];
         _snapshot = std::make_shared<const Snapshot>();
+        _snapshotObject = [[SVArtistLibrarySnapshot alloc] initWithSnapshot:_snapshot names:_names serial:0];
         _buildQueue = dispatch_queue_create("foo_jl_shellvanced.artistindex", DISPATCH_QUEUE_SERIAL);
     }
     return self;
@@ -147,6 +217,8 @@ private:
 - (NSArray<NSString *> *)artistNames { return _names; }
 
 - (NSSet<NSString *> *)songArtistKeys { return _songArtistKeys; }
+
+- (SVArtistLibrarySnapshot *)currentSnapshot { return _snapshotObject; }
 
 #pragma mark - Rebuild
 
@@ -259,6 +331,8 @@ private:
             self->_snapshot = snap;
             self->_names = names;
             self->_songArtistKeys = credited;
+            self->_snapshotObject = [[SVArtistLibrarySnapshot alloc] initWithSnapshot:snap names:names
+                                                                               serial:++self->_publishedSerial];
             [[NSNotificationCenter defaultCenter] postNotificationName:SVArtistLibraryDidChangeNotification
                                                                 object:self];
         });
@@ -267,12 +341,7 @@ private:
 
 #pragma mark - Queries
 
-- (const artistindex::ArtistEntry *)entryForName:(NSString *)name {
-    if (name.length == 0) return nullptr;
-    auto key = artistnames::artistKey(std::string(name.UTF8String));
-    auto it = _snapshot->byKey.find(key);
-    return it == _snapshot->byKey.end() ? nullptr : &_snapshot->entries[it->second];
-}
+- (const artistindex::ArtistEntry *)entryForName:(NSString *)name { return EntryIn(*_snapshot, name); }
 
 - (metadb_handle_list)handlesForArtist:(NSString *)name {
     metadb_handle_list out;
@@ -318,53 +387,13 @@ private:
     return e ? e->trackIndices.size() : 0;
 }
 
-- (NSArray<NSString *> *)albumTitlesForArtist:(NSString *)name {
-    NSMutableArray<NSString *> *titles = [NSMutableArray array];
-    const auto *e = [self entryForName:name];
-    if (!e) return titles;
-    for (const auto &a : e->ownedAlbums) [titles addObject:NS(a)];
-    for (const auto &a : e->appearsOnAlbums) [titles addObject:NS(a)];
-    return titles;
-}
+- (NSArray<NSString *> *)albumTitlesForArtist:(NSString *)name { return AlbumTitlesIn(*_snapshot, name); }
 
-- (NSArray<NSString *> *)userTitlesForArtist:(NSString *)name {
-    NSMutableArray<NSString *> *titles = [NSMutableArray array];
-    const auto *e = [self entryForName:name];
-    if (!e) return titles;
-    for (const auto &a : e->ownedAlbums) [titles addObject:NS(a)];
-    for (const auto &a : e->appearsOnAlbums) [titles addObject:NS(a)];
-    try {
-        auto script = titleformat_compiler::get()->compile_force("%title%");
-        pfc::string8 out;
-        for (size_t idx : e->trackIndices) {
-            if (idx >= _snapshot->localCount) continue;   // streamed songs: no tag lookups, nothing leaves the Mac
-            out.reset();
-            _snapshot->handles[idx]->format_title(nullptr, out, script, nullptr);
-            if (out.length()) [titles addObject:[NSString stringWithUTF8String:out.c_str()] ?: @""];
-        }
-    } catch (...) {}
-    return titles;
-}
+- (NSArray<NSString *> *)userTitlesForArtist:(NSString *)name { return UserTitlesIn(*_snapshot, name, titleformat_object::ptr()); }
 
-- (NSArray<NSString *> *)coArtistKeysForArtist:(NSString *)name {
-    NSMutableArray<NSString *> *out = [NSMutableArray array];
-    const auto *e = [self entryForName:name];
-    if (!e) return out;
-    auto it = _snapshot->coArtists.find(e->key);
-    if (it == _snapshot->coArtists.end()) return out;
-    for (const auto &k : it->second.keys) [out addObject:NS(k)];
-    return out;
-}
+- (NSArray<NSString *> *)coArtistKeysForArtist:(NSString *)name { return CoArtistKeysIn(*_snapshot, name); }
 
-- (NSArray<NSString *> *)collabStringsForArtist:(NSString *)name {
-    NSMutableArray<NSString *> *out = [NSMutableArray array];
-    const auto *e = [self entryForName:name];
-    if (!e) return out;
-    auto it = _snapshot->coArtists.find(e->key);
-    if (it == _snapshot->coArtists.end()) return out;
-    for (const auto &s : it->second.collabStrings) [out addObject:NS(s)];
-    return out;
-}
+- (NSArray<NSString *> *)collabStringsForArtist:(NSString *)name { return CollabStringsIn(*_snapshot, name); }
 
 - (metadb_handle_list)coverProbeHandlesForArtist:(NSString *)name {
     metadb_handle_list out;

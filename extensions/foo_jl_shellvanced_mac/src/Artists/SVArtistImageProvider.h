@@ -56,6 +56,9 @@ extern NSNotificationName const SVArtistImagesDidChangeNotification;
 /// misses (sc: negatives) so artists are resolved again, and posts SVArtistImagesDidChangeNotification.
 - (void)soundCloudSettingsDidChange;
 
+/// Main thread, foobar2000 on_quit: stops background work (queued operations, Spotify queue, the three clients).
+- (void)shutdown;
+
 @end
 
 NS_ASSUME_NONNULL_END

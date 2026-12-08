@@ -6,6 +6,7 @@
 #import "SVSpotifyClient.h"
 #import "SVSpotifyCredentials.h"
 #import "SVRedirectGuard.h"
+#include <atomic>
 
 static NSString *const kTokenURL = @"https://accounts.spotify.com/api/token";
 static NSString *const kApiHost = @"api.spotify.com";
@@ -56,6 +57,7 @@ static std::string Str(id v) {
     BOOL _jobUrgent;               // worker only: urgency of the job being run
     NSInteger _sessionRequests;    // _stateLock
     NSInteger _sessionCap;         // _stateLock
+    std::atomic<bool> _shutDown;   // set by -shutdown (foobar2000 quit): no more network, queued jobs drain as Failed
 }
 
 + (instancetype)shared {
@@ -208,6 +210,7 @@ static std::string Str(id v) {
 
 // Waits for the >= 2 s spacing, performs the request synchronously. Returns nil on transport error.
 - (NSData *)perform:(NSURLRequest *)req response:(NSHTTPURLResponse **)outResp {
+    if (_shutDown.load()) { if (outResp) *outResp = nil; return nil; }
     if (_lastRequestEnd) {
         NSTimeInterval wait = kMinSpacing + [_lastRequestEnd timeIntervalSinceNow];  // timeIntervalSinceNow < 0
         if (wait > 0) [NSThread sleepForTimeInterval:wait];
@@ -451,13 +454,23 @@ static BOOL IsSpotifyId(NSString *s) {
         hosts = @[@"scdn.co", @"spotifycdn.com"];  // spotifycdn.com: oEmbed thumbnails
         guard = [SVRedirectGuard guardWithHosts:hosts];
     });
-    if (![SVRedirectGuard url:url isAllowedForHosts:hosts]) { completion(nil); return; }
+    if (_shutDown.load() || ![SVRedirectGuard url:url isAllowedForHosts:hosts]) { completion(nil); return; }
     NSURLSessionDataTask *task = [_cdnSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *r, NSError *error) {
         NSInteger status = [r isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)r).statusCode : 0;
         completion((error || status != 200) ? nil : data);
     }];
     task.delegate = guard;  // re-checks the host on every redirect
     [task resume];
+}
+
+// Quit: refuse new requests and cancel the running ones. Jobs already queued still run, but every transport call
+// returns at once, so each completes with a Failed status (callers record nothing for Failed) without waiting 2 s apart.
+- (void)shutdown {
+    _shutDown = true;
+    for (NSURLSession *s in @[_session, _cdnSession])
+        [s getTasksWithCompletionHandler:^(NSArray *data, NSArray *up, NSArray *down) {
+            for (NSURLSessionTask *t in data) [t cancel];
+        }];
 }
 
 - (void)testClientId:(NSString *)clientId secret:(NSString *)secret

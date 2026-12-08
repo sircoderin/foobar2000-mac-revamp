@@ -15,6 +15,19 @@ NS_ASSUME_NONNULL_BEGIN
 
 extern NSNotificationName const SVArtistLibraryDidChangeNotification;
 
+/// Immutable view of one published library snapshot, readable from ANY thread (the index data is never mutated
+/// after publishing). Methods match the SVArtistLibrary ones of the same name.
+@interface SVArtistLibrarySnapshot : NSObject
+@property (nonatomic, readonly) NSArray<NSString *> *artistNames;
+/// Increases with every published snapshot; equal serials = same snapshot.
+@property (nonatomic, readonly) NSUInteger serial;
+/// `script` = compiled "%title%" (an empty ptr: compiled on the spot). format_title is thread-safe.
+- (NSArray<NSString *> *)userTitlesForArtist:(NSString *)name script:(titleformat_object::ptr)script;
+- (NSArray<NSString *> *)albumTitlesForArtist:(NSString *)name;
+- (NSArray<NSString *> *)coArtistKeysForArtist:(NSString *)name;
+- (NSArray<NSString *> *)collabStringsForArtist:(NSString *)name;
+@end
+
 /// Singleton; rebuilds from library_manager (debounced 1 s) on library changes.
 @interface SVArtistLibrary : NSObject
 
@@ -26,6 +39,9 @@ extern NSNotificationName const SVArtistLibraryDidChangeNotification;
 /// artistnames::artistKey of every artist credited on a song (not album artists, no Various Artists): a label in
 /// this set released its own music. Replaced together with artistNames.
 @property (readonly) NSSet<NSString *> *songArtistKeys;
+
+/// The published snapshot as an immutable object for background work. Main thread.
+- (SVArtistLibrarySnapshot *)currentSnapshot;
 
 /// Owned + appears-on tracks in date/album/disc/track order.
 - (metadb_handle_list)handlesForArtist:(NSString *)name;

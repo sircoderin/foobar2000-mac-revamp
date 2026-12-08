@@ -66,6 +66,9 @@ typedef NS_ENUM(NSInteger, SVSoundCloudStatus) {
 /// Avatar CDN download (https, *.sndcdn.com only, redirects re-checked; not on the API queue).
 - (void)downloadImageAtURL:(NSURL *)url completion:(void (^)(NSData *_Nullable data))completion;
 
+/// foobar2000 quit: cancels running requests, refuses new ones; queued jobs complete with Failed without network.
+- (void)shutdown;
+
 @end
 
 NS_ASSUME_NONNULL_END

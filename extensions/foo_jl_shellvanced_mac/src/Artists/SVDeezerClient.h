@@ -38,6 +38,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Downloads an image from Deezer's CDN (https, *.dzcdn.net only). nil on failure.
 - (void)downloadImageAtURL:(NSURL *)url completion:(void (^)(NSData *_Nullable data))completion;
 
+/// foobar2000 quit: cancels running requests, refuses new ones (completions get the failure result).
+- (void)shutdown;
+
 @end
 
 NS_ASSUME_NONNULL_END

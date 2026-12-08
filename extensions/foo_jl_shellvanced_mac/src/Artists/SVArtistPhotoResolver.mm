@@ -21,6 +21,7 @@
 #include "../../../../shared/ArtistNames.h"
 
 #import <CommonCrypto/CommonDigest.h>
+#import <ImageIO/ImageIO.h>
 #include <algorithm>
 
 #pragma mark - Evidence / outcome
@@ -87,14 +88,55 @@ NSImage *SVDownscaledImage(NSImage *img) {
     return out;
 }
 
-NSData *SVBannerJPEGData(NSData *data) {
+// ImageIO decode straight to at most maxPixels on the long side (no full-size bitmap). Images that are already
+// smaller keep their native size (the thumbnail cap is the image's own long side, so nothing is upscaled).
+// The NSImage's size in points equals its pixel size.
+static NSImage *SVImageFromSource(CGImageSourceRef src, CGFloat maxPixels) {
+    if (!src) return nil;
+    CGFloat cap = maxPixels;
+    NSDictionary *props = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(src, 0, nullptr));
+    NSNumber *pw = props[(id)kCGImagePropertyPixelWidth], *ph = props[(id)kCGImagePropertyPixelHeight];
+    if ([pw respondsToSelector:@selector(doubleValue)] && [ph respondsToSelector:@selector(doubleValue)]) {
+        const CGFloat longSide = MAX(pw.doubleValue, ph.doubleValue);
+        if (longSide > 0 && longSide < cap) cap = longSide;
+    }
+    NSDictionary *opts = @{
+        (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+        (id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+        (id)kCGImageSourceShouldCacheImmediately: @YES,
+        (id)kCGImageSourceThumbnailMaxPixelSize: @(cap),
+    };
+    CGImageRef cg = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)opts);
+    if (!cg) return nil;
+    NSImage *img = nil;
+    if (CGImageGetWidth(cg) > 0 && CGImageGetHeight(cg) > 0)
+        img = [[NSImage alloc] initWithCGImage:cg size:NSMakeSize(CGImageGetWidth(cg), CGImageGetHeight(cg))];
+    CGImageRelease(cg);
+    return img;
+}
+
+NSImage *SVDecodeImageData(NSData *data, CGFloat maxPixels) {
     if (data.length == 0) return nil;
-    NSBitmapImageRep *src = [NSBitmapImageRep imageRepWithData:data];
-    if (!src || src.pixelsWide <= 0 || src.pixelsHigh <= 0) return nil;
+    CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)data, nullptr);
+    NSImage *img = SVImageFromSource(src, maxPixels);
+    if (src) CFRelease(src);
+    return img;
+}
+
+NSImage *SVDecodeImageAtURL(NSURL *url, CGFloat maxPixels) {
+    if (!url) return nil;
+    CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, nullptr);
+    NSImage *img = SVImageFromSource(src, maxPixels);
+    if (src) CFRelease(src);
+    return img;
+}
+
+NSData *SVBannerJPEGData(NSData *data) {
     static const CGFloat kMaxBannerPixels = 2000.0;
-    const CGFloat w = src.pixelsWide, h = src.pixelsHigh;
-    const CGFloat f = MAX(w, h) > kMaxBannerPixels ? kMaxBannerPixels / MAX(w, h) : 1.0;
-    const NSInteger pw = MAX(1, (NSInteger)round(w * f)), ph = MAX(1, (NSInteger)round(h * f));
+    NSImage *src = SVDecodeImageData(data, kMaxBannerPixels);
+    if (!src) return nil;
+    const NSInteger pw = (NSInteger)src.size.width, ph = (NSInteger)src.size.height;
+    if (pw <= 0 || ph <= 0) return nil;
     NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
         pixelsWide:pw pixelsHigh:ph bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
         colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
@@ -110,11 +152,7 @@ NSData *SVBannerJPEGData(NSData *data) {
     return [rep representationUsingType:NSBitmapImageFileTypeJPEG properties:@{NSImageCompressionFactor: @0.85}];
 }
 
-NSImage *SVDecodeImage(NSData *data) {
-    if (data.length == 0) return nil;
-    NSImage *img = [[NSImage alloc] initWithData:data];
-    return (img && img.size.width > 0 && img.size.height > 0) ? SVDownscaledImage(img) : nil;
-}
+NSImage *SVDecodeImage(NSData *data) { return SVDecodeImageData(data, kMaxSourcePixels); }
 
 // Classifies a decoded image on a 24x24 downscale; also rejects the known placeholder bytes.
 static BOOL IsPlaceholderPhoto(NSData *data, NSImage *img) {
