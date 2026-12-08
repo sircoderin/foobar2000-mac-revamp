@@ -25,7 +25,7 @@ const char *const kChangeOnBeat = "change_on_beat";       // bool as int
 const char *const kBlend        = "blend_seconds";        // double
 const char *const kAdvanceRand  = "auto_advance_random_seconds"; // double
 
-const double kDefaultAutoAdvance = milk::kAutoAdvanceInitialSeconds;
+const double kDefaultAutoAdvance = milk::kAutoAdvanceDefaultSeconds;
 
 std::string fullKey(const char *key) { return std::string(kPrefix) + key; }
 

@@ -965,7 +965,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     if (![self mv_isAnimating] || !_cycle || _cycle->empty()) return;
     _secondsOnPreset += kHousekeepingInterval;
     MVSaveShown(false);
-    if (_cycle->shouldAutoAdvance(_secondsOnPreset, milk::autoNextDeadline([self mv_presetDueSeconds], MVChangeOnBeat())))
+    if (_cycle->shouldAutoAdvance(_secondsOnPreset, milk::autoAdvanceDeadline([self mv_presetDueSeconds], MVChangeOnBeat())))
         [self mv_loadIndex:_cycle->next() smooth:YES];
 }
 

@@ -20,7 +20,7 @@ constexpr double kBeatGraceSeconds = 5.0;     // with beat changes on: change an
 constexpr double kUserBlendSeconds = 1.7;     // key-triggered changes (MilkDrop 2 fBlendTimeUser)
 
 // MilkDrop 2 defaults: fTimeBetweenPresets 16 s plus fTimeBetweenPresetsRand 0-10 s per preset.
-constexpr double kAutoAdvanceInitialSeconds = 16.0;
+constexpr double kAutoAdvanceDefaultSeconds = 16.0;
 constexpr double kAutoAdvanceRandomMinSeconds = 0.0;
 constexpr double kAutoAdvanceRandomMaxSeconds = 30.0;
 constexpr double kAutoAdvanceRandomDefaultSeconds = 10.0;
@@ -47,7 +47,7 @@ inline double presetDueSeconds(double intervalSeconds, double randomExtraMaxSeco
 // MilkDrop-style timing: the auto-advance interval decides WHEN a change is due; with beat
 // changes on, the first strong beat after that picks the moment (projectM hard_cut_duration is
 // set to the due time), and the timer only forces it kBeatGraceSeconds later if no beat came.
-inline double autoNextDeadline(double dueSeconds, bool changeOnBeat) {
+inline double autoAdvanceDeadline(double dueSeconds, bool changeOnBeat) {
     return changeOnBeat ? dueSeconds + kBeatGraceSeconds : dueSeconds;
 }
 
