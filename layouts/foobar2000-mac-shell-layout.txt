@@ -1,0 +1,5 @@
+splitter horizontal style=thin
+ splitter vertical style=thin
+  library_shell
+ splitter vertical style=thin
+  player_bar
