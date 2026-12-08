@@ -249,7 +249,9 @@ unbumped_component_reuses_published_asset() {
   "$REAL_GIT" -C "$r" commit -q -am "bump library shell"
   run_release "$r" "[{\"tagName\":\"2026.12.09\",\"isDraft\":false,\"targetCommitish\":\"$a\"}]" 2026.12.10
   [ "$RC" -eq 0 ] || { cat "$OUT"; return 1; }
-  grep -qF 'gh release download 2026.12.09 -p foo_player_bar.fb2k-component' "$LOG" || { cat "$LOG"; return 1; }
+  for n in foo_player_bar foo_album_grid foo_vis_milkdrop foo_bandcamp; do
+    grep -qF "gh release download 2026.12.09 -p $n.fb2k-component" "$LOG" || { cat "$LOG"; return 1; }
+  done
   grep -F 'gh release create 2026.12.10 ' "$LOG" | grep -qF 'foo_player_bar.fb2k-component' || { cat "$LOG"; return 1; }
   grep -F 'gh release create' "$LOG" | grep -qF -- '--title 2026-12-10: Library Shell 1.1.0 ' || { cat "$LOG"; return 1; }
   grep -F 'gh release create' "$LOG" | grep -qF 'Player Bar 1.0.0' && { echo "  title names the unbumped component"; return 1; }
@@ -348,6 +350,34 @@ orphan_dated_release_gets_tags_on_next_push() {
   return 0
 }
 
+orphan_plus_bump_ships_all_five() {
+  # Release 2026.12.09 at commit A shipped all five, but its component tags were
+  # never pushed. Commit B bumps Library Shell to 1.1.0. The four adopted
+  # components' files must come from 2026.12.09 into the new release.
+  local r="$T/repo_orphanbump" a n create
+  make_repo "$r"
+  a="$("$REAL_GIT" -C "$r" rev-parse HEAD)"
+  "$REAL_GIT" -C "$r" tag 2026.12.09
+  sed -i '' 's/^#define LIBRARY_SHELL_VERSION "1.0.0"/#define LIBRARY_SHELL_VERSION "1.1.0"/' "$r/shared/version.h"
+  printf '# Library Shell Changelog\n\n## [1.1.0] - Unreleased\n\n- **Thing**: new.\n' \
+    > "$r/components/foo_library_shell/CHANGELOG.md"
+  make_pkg "$r" foo_library_shell 1.1.0
+  "$REAL_GIT" -C "$r" commit -q -am "bump library shell"
+  run_release "$r" "[{\"tagName\":\"2026.12.09\",\"isDraft\":false,\"targetCommitish\":\"$a\"}]" 2026.12.10
+  [ "$RC" -eq 0 ] || { cat "$OUT"; return 1; }
+  for n in foo_player_bar foo_album_grid foo_vis_milkdrop foo_bandcamp; do
+    grep -qF "gh release download 2026.12.09 -p $n.fb2k-component" "$LOG" || { cat "$LOG"; return 1; }
+    [ "$("$REAL_GIT" -C "$r" rev-parse "refs/tags/$n-v1.0.0" 2>/dev/null)" = "$a" ] || return 1
+  done
+  create="$(grep -F 'gh release create 2026.12.10 ' "$LOG")" || { cat "$LOG"; return 1; }
+  for n in $NAMES; do
+    printf '%s\n' "$create" | grep -qF "/$n.fb2k-component" || { echo "  $n missing: $create"; return 1; }
+  done
+  printf '%s\n' "$create" | grep -qF "/foobar2000-mac-shell-layout.txt" || return 1
+  grep -qxF 'git push --atomic origin refs/tags/foo_library_shell-v1.1.0' "$LOG" || { cat "$LOG"; return 1; }
+  return 0
+}
+
 stale_dist_version_dies() {
   local r="$T/repo_staledist"
   make_repo "$r"
@@ -374,6 +404,7 @@ check view_failure_at_dated_head_dies view_failure_at_dated_head_dies
 check list_failure_dies list_failure_dies
 check orphan_dated_release_gets_tags_on_next_push orphan_dated_release_gets_tags_on_next_push
 check stale_dist_version_dies stale_dist_version_dies
+check orphan_plus_bump_ships_all_five orphan_plus_bump_ships_all_five
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then echo "ALL PASS"; else echo "$FAILS FAILED"; exit 1; fi

@@ -76,8 +76,8 @@ version_at() {
 require_published() {
   local is_draft
   is_draft="$(gh release view "$1" --json isDraft --jq .isDraft)" \
-    || die "tag $1 exists but 'gh release view $1' failed; refusing to continue"
-  [ "$is_draft" = false ] || die "tag $1 exists but its release is not published (isDraft=$is_draft)"
+    || die "tag $1 exists but 'gh release view $1' failed; refusing to continue (if its release was deleted by hand, delete the stray tag $1: it blocks every later run)"
+  [ "$is_draft" = false ] || die "tag $1 exists but its release is not published (isDraft=$is_draft); if its release was deleted by hand, delete the stray tag $1: it blocks every later run"
 }
 
 # packaged_version NAME: CFBundleShortVersionString inside dist/NAME.fb2k-component.
@@ -115,14 +115,17 @@ trap 'rm -rf "$WORK"' EXIT
 # --- Orphaned release: an earlier run published a release reachable from HEAD
 # but failed to push its component tags. A NEW component whose version there
 # equals its version now was in that release: tag that commit, don't release again.
+# Its file is then reused from that release like any unchanged component's.
 LAST_DATE_TAG="$(newest_date_tag_in_history)"
 ADOPT_TAGS=()
+ADOPTED=()
 if [ -n "$LAST_DATE_TAG" ]; then
   REMAIN=()
   for n in "${NEW[@]}"; do
     v="$(component_version "$n")"
     if [ "$(version_at "$LAST_DATE_TAG" "$n")" = "$v" ]; then
       ADOPT_TAGS+=("$n-v$v")
+      ADOPTED+=("$n")
     else
       REMAIN+=("$n")
     fi
@@ -179,6 +182,15 @@ if [ "${#OLD[@]}" -gt 0 ]; then
     [ -n "$src" ] || die "no release tag on the commit of $tag, so its $n.fb2k-component cannot be reused"
     OLD_SOURCES+=("$src")
     ASSET_LINES+=("$n.fb2k-component  (from release $src)")
+  done
+fi
+# Adopted components join OLD with the orphaned release as their source; their
+# tags don't exist locally yet, so date_tag_of cannot find it for them.
+if [ "${#ADOPTED[@]}" -gt 0 ]; then
+  for n in "${ADOPTED[@]}"; do
+    OLD+=("$n")
+    OLD_SOURCES+=("$LAST_DATE_TAG")
+    ASSET_LINES+=("$n.fb2k-component  (from release $LAST_DATE_TAG)")
   done
 fi
 ASSET_LINES+=("$(basename "$LAYOUT")  ($LAYOUT)")
