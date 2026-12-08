@@ -23,6 +23,7 @@
 - **Q key**: Adds the album or track to the end of the up-next list.
 
 ### Fixed
+- **Cover memory**: Covers decode straight to their on-screen size, and the cache counts Retina pixels, so it really stays within its 96 MB budget (it could reach ~4x its old 64 MB).
 - **Missing year**: Albums without a date tag show no year instead of "?".
 - **Streamed covers**: A failed `bandcamp://` cover is retried after 60 s; grids that share a cover load all redraw when it arrives.
 - **Drag**: Streamed songs no longer write bogus file URLs to the pasteboard.

@@ -1,5 +1,6 @@
 #import "AlbumArtCache.h"
 #import "../fb2k_sdk.h"
+#import <ImageIO/ImageIO.h>
 
 static const NSTimeInterval kRetryAfterSeconds = 60.0;
 
@@ -24,7 +25,7 @@ static const NSTimeInterval kRetryAfterSeconds = 60.0;
     if (self) {
         _cache = [[NSCache alloc] init];
         _cache.countLimit = 1000;
-        _cache.totalCostLimit = 64 * 1024 * 1024; // ~64MB decoded image budget
+        _cache.totalCostLimit = 96 * 1024 * 1024; // decoded pixel bytes (backing pixels, not points)
         _pending = [NSMutableDictionary dictionary];
         _noImageKeys = [NSMutableDictionary dictionary];
         _loadQueue = dispatch_queue_create("com.foobar2000.albumviewvanced.albumart",
@@ -73,14 +74,16 @@ static const NSTimeInterval kRetryAfterSeconds = 60.0;
     NSString *pathCopy = [path copy];
     NSString *keyCopy = [cacheKey copy];
     CGFloat size = thumbnailSize;
+    // Backing pixels per point of the sharpest screen (this runs on the main thread, from drawing).
+    CGFloat scale = 1.0;
+    for (NSScreen *screen in NSScreen.screens) scale = MAX(scale, screen.backingScaleFactor);
 
     dispatch_async(_loadQueue, ^{
         @autoreleasepool {
-            NSImage *image = [self loadArtForPath:pathCopy size:size];
+            NSUInteger cost = 0;
+            NSImage *image = [self loadArtForPath:pathCopy size:size scale:scale cost:&cost];
 
             if (image) {
-                NSSize s = image.size;
-                NSUInteger cost = (NSUInteger)MAX(1.0, s.width) * (NSUInteger)MAX(1.0, s.height) * 4;
                 [self->_cache setObject:image forKey:keyCopy cost:cost];
             } else {
                 @synchronized (self->_noImageKeys) {
@@ -107,7 +110,10 @@ static const NSTimeInterval kRetryAfterSeconds = 60.0;
     return nil;
 }
 
-- (nullable NSImage *)loadArtForPath:(NSString *)path size:(CGFloat)maxSize {
+// Decodes the front cover straight to at most maxSize points x scale pixels on the long side (ImageIO thumbnail:
+// no full-size bitmap, safe off the main thread). The NSImage is sized in points; *outCost = its pixel bytes.
+- (nullable NSImage *)loadArtForPath:(NSString *)path size:(CGFloat)maxSize scale:(CGFloat)scale
+                                cost:(NSUInteger *)outCost {
     try {
         auto db = metadb::get();
         metadb_handle_ptr handle = db->handle_create([path UTF8String], 0);
@@ -133,24 +139,27 @@ static const NSTimeInterval kRetryAfterSeconds = 60.0;
         if (!data.is_valid() || data->get_size() == 0) return nil;
 
         NSData *nsData = [NSData dataWithBytes:data->get_ptr() length:data->get_size()];
-        NSImage *image = [[NSImage alloc] initWithData:nsData];
-        if (!image) return nil;
-
-        NSSize origSize = image.size;
-        if (origSize.width <= 0 || origSize.height <= 0) return nil;
-
-        CGFloat scale = MIN(maxSize / origSize.width, maxSize / origSize.height);
-        NSSize newSize = NSMakeSize(round(origSize.width * scale), round(origSize.height * scale));
-
-        NSImage *scaled = [[NSImage alloc] initWithSize:newSize];
-        [scaled lockFocus];
-        [[NSGraphicsContext currentContext] setImageInterpolation:NSImageInterpolationHigh];
-        [image drawInRect:NSMakeRect(0, 0, newSize.width, newSize.height)
-                 fromRect:NSZeroRect
-                operation:NSCompositingOperationSourceOver
-                 fraction:1.0];
-        [scaled unlockFocus];
-        return scaled;
+        CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)nsData, nullptr);
+        if (!src) return nil;
+        NSDictionary *opts = @{
+            (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+            (id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+            (id)kCGImageSourceShouldCacheImmediately: @YES,
+            (id)kCGImageSourceThumbnailMaxPixelSize: @(MAX(1.0, round(maxSize * scale))),
+        };
+        CGImageRef cg = CGImageSourceCreateThumbnailAtIndex(src, 0, (__bridge CFDictionaryRef)opts);
+        CFRelease(src);
+        if (!cg) return nil;
+        const size_t pw = CGImageGetWidth(cg), ph = CGImageGetHeight(cg);
+        NSImage *image = nil;
+        if (pw > 0 && ph > 0) {
+            // Points: the long side is maxSize (as before), whatever the cover's own resolution.
+            const CGFloat f = maxSize / (CGFloat)MAX(pw, ph);
+            image = [[NSImage alloc] initWithCGImage:cg size:NSMakeSize(round(pw * f), round(ph * f))];
+            if (outCost) *outCost = pw * ph * 4;
+        }
+        CGImageRelease(cg);
+        return image;
     } catch (...) {
         return nil;
     }
