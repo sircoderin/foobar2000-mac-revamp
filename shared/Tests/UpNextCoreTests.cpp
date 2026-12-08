@@ -165,6 +165,24 @@ int main() {
       CHECK(!decodeResumeState(enc.substr(0, enc.size() - 4)), "truncated rejected"); }
     { auto d = decodeResumeState(encodeResumeState(ResumeState{}));
       CHECK(d && !d->hasPlaying && d->queue.empty(), "empty state round trips"); }
+    { const std::string ok = "resume v1\nplaying\t/a\t0\tNP\t1\npos\t1000\ncont\tNP\nqueue\t/q\t0\t\t-\nend\n";
+      CHECK(decodeResumeState(ok).has_value(), "baseline valid");
+      auto rep = [&](const std::string& from, const std::string& to) { std::string s = ok; s.replace(s.find(from), from.size(), to); return s; };
+      CHECK(!decodeResumeState(rep("pos\t1000", "pos\tabc")), "non-numeric pos");
+      CHECK(!decodeResumeState(rep("/a\t0", "/a\tx")), "non-numeric subsong");
+      CHECK(!decodeResumeState(rep("/a\t0", "/a\t4294967296")), "subsong above uint32");
+      CHECK(!decodeResumeState(rep("/a\t0", "/a\\x\t0")), "bad escape");
+      CHECK(!decodeResumeState(rep("cont\tNP", "cont\tNP\\")), "trailing lone backslash");
+      CHECK(!decodeResumeState(rep("cont\tNP\n", "cont\tNP\nbogus\tx\n")), "unknown tag");
+      CHECK(!decodeResumeState(rep("/a\t0\tNP\t1", "/a\t0\tNP")), "playing: too few fields");
+      CHECK(!decodeResumeState(rep("/q\t0\t\t-", "/q\t0\t\t-\textra")), "queue: too many fields");
+      CHECK(!decodeResumeState(ok + "queue\t/z\t0\t\t-\n"), "content after end");
+      CHECK(!decodeResumeState(ok.substr(0, ok.find("queue\t") + 8)), "truncated mid record"); }
+    { ResumeState s; s.hasPlaying = true; s.playing = T("/a"); s.queue = {T("/q")};
+      for (double bad : {-1.0, std::nan("")}) {
+          s.position = bad;
+          auto d = decodeResumeState(encodeResumeState(s));
+          CHECK(d && d->position == 0 && d->hasPlaying && d->queue.size() == 1, "invalid position clamps to 0"); } }
     CHECK(!decodeResumeState(""), "empty string");
     CHECK(!decodeResumeState("garbage"), "garbage");
     CHECK(!decodeResumeState("resume v2\nend\n"), "unknown version");

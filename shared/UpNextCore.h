@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -356,7 +357,9 @@ inline std::optional<ResumeTrack> parseTrackResume(const std::vector<std::string
 inline std::string encodeResumeState(const ResumeState& s) {
     std::string o = "resume v1\n";
     if (s.hasPlaying) o += detail::trackResume("playing", s.playing);
-    o += "pos\t" + std::to_string((long long)(s.position * 1000.0 + 0.5)) + "\n";
+    double pos = (std::isfinite(s.position) && s.position > 0) ? s.position : 0;
+    pos = std::min(pos, 1e12);
+    o += "pos\t" + std::to_string((long long)(pos * 1000.0 + 0.5)) + "\n";
     o += "cont\t" + detail::escResume(s.continuation) + "\n";
     for (const auto& q : s.queue) o += detail::trackResume("queue", q);
     o += "end\n";
