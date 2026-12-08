@@ -7,7 +7,7 @@
 #   source "$SCRIPT_DIR/../../../shared/scripts/lib.sh"
 #
 # Required variables (set before sourcing):
-#   PROJECT_NAME - Component name (e.g., "foo_jl_wave_seekbar")
+#   PROJECT_NAME - Component name (e.g., "foo_player_bar")
 #
 # Optional variables:
 #   BUILD_CONFIG - Debug or Release (default: Release)

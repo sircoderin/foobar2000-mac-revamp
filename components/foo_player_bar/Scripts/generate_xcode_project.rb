@@ -1,5 +1,5 @@
 #!/usr/bin/env ruby
-# Generate Xcode project for foo_jl_albumviewvanced
+# Generate Xcode project for foo_jl_playvanced
 
 require 'fileutils'
 require 'securerandom'
@@ -9,12 +9,12 @@ def generate_uuid
   SecureRandom.hex(12).upcase
 end
 
-PROJECT_NAME = "foo_jl_albumviewvanced"
-BUNDLE_ID = "com.foobar2000.foo-jl-albumviewvanced"
+PROJECT_NAME = "foo_jl_playvanced"
+BUNDLE_ID = "com.foobar2000.foo-jl-playvanced"
 SDK_PATH = Fb2kSdk.path
 
-COMPONENT_VERSION = Fb2kVersions.get("albumviewvanced")
-BUILD_NUMBER = Fb2kVersions.get_build_number("albumviewvanced")
+COMPONENT_VERSION = Fb2kVersions.get("foo_player_bar")
+BUILD_NUMBER = Fb2kVersions.get_build_number("foo_player_bar")
 
 uuid_project = generate_uuid
 uuid_main_group = generate_uuid

@@ -2,10 +2,8 @@
 //  UIStyles.h
 //  Shared UI styles for foobar2000 macOS components
 //
-//  Common visual definitions to ensure consistent look across:
-//  - foo_jl_simplaylist_mac
-//  - foo_jl_queue_manager
-//  - Other list-based UI components
+//  Common visual definitions to ensure consistent look across
+//  the list-based UI components.
 //
 
 #pragma once

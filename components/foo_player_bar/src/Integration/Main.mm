@@ -8,9 +8,9 @@
 #import "PVSpectrumFeed.h"
 #import "PVResume.h"
 
-JL_COMPONENT_ABOUT(
+COMPONENT_ABOUT(
     "PlayVanced",
-    PLAYVANCED_VERSION,
+    PLAYER_BAR_VERSION,
     "Now Playing panel for foobar2000 macOS\n\n"
     "Features:\n"
     "- Large album art with rounded corners\n"

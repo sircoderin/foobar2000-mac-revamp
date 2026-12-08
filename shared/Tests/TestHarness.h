@@ -3,8 +3,8 @@
 //  shared
 //
 //  Shared check macros, counters and pass/fail epilogue for the standalone
-//  unit tests of header-only shared code (copied from the simplaylist
-//  harness). Plain C++ except the NSArray helper under __OBJC__.
+//  unit tests of header-only shared code. Plain C++ except the NSArray
+//  helper under __OBJC__.
 //
 
 #pragma once

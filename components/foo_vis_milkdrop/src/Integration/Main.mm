@@ -8,9 +8,9 @@
 #include <projectM-4/core.h>
 #include <projectM-4/memory.h>
 
-JL_COMPONENT_ABOUT(
+COMPONENT_ABOUT(
     "MilkVanced",
-    MILKVANCED_VERSION,
+    MILKDROP_VISUALIZER_VERSION,
     "MilkDrop visualizer for foobar2000 macOS\n\n"
     "Renders MilkDrop presets with libprojectM (LGPL 2.1, bundled).\n"
     "Early work in progress."

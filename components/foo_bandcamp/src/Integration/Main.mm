@@ -2,7 +2,7 @@
 #include "../../../../shared/common_about.h"
 #include "../../../../shared/version.h"
 
-JL_COMPONENT_ABOUT(
+COMPONENT_ABOUT(
     "Bandcamp",
     BANDCAMP_VERSION,
     "Streams your Bandcamp purchases in foobar2000 macOS.\n\n"

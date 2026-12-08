@@ -4,9 +4,9 @@
 
 #import "../UI/ShellVancedController.h"
 
-JL_COMPONENT_ABOUT(
+COMPONENT_ABOUT(
     "ShellVanced",
-    SHELLVANCED_VERSION,
+    LIBRARY_SHELL_VERSION,
     "Streaming-style shell for foobar2000 macOS\n\n"
     "Library sidebar with playlist, album and artist pages, hosting\n"
     "AlbumViewVanced inside a single layout element. Early work in progress."

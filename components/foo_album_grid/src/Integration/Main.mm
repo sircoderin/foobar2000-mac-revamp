@@ -5,9 +5,9 @@
 #import "../UI/AlbumViewVancedController.h"
 #import "AlbumViewVancedCallbacks.h"
 
-JL_COMPONENT_ABOUT(
+COMPONENT_ABOUT(
     "AlbumViewVanced",
-    ALBUMVIEWVANCED_VERSION,
+    ALBUM_GRID_VERSION,
     "Album grid library browser for foobar2000 macOS\n\n"
     "Features:\n"
     "- Album grid with cover art thumbnails\n"

@@ -6,7 +6,7 @@
 # Usage in generate_xcode_project.rb:
 #   require_relative '../../../shared/sdk_config'
 #   SDK_PATH = Fb2kSdk.path
-#   VERSION = Fb2kVersions.get("simplaylist")  # Returns "1.1.0"
+#   VERSION = Fb2kVersions.get("foo_player_bar")  # Returns "1.0.0"
 #
 # Configure SDK via environment variable:
 #   export FB2K_SDK_PATH="/path/to/SDK-2025-03-07"
@@ -26,7 +26,7 @@ module Fb2kSdk
     end
 
     # Default: relative path from extension directory to project root
-    # Extensions are at: PROJECT_ROOT/extensions/foo_*_mac/
+    # Components are at: PROJECT_ROOT/components/foo_*/
     # So ../../ gets us to PROJECT_ROOT
     "../../#{DEFAULT_SDK_DIR}"
   end
@@ -68,29 +68,13 @@ end
 
 # Version configuration - reads from shared/version.h
 module Fb2kVersions
-  # Map component names to their version constant names
+  # Map component file names to their version constant names
   VERSION_MAP = {
-    "albumviewvanced" => "ALBUMVIEWVANCED_VERSION",
-    "effects_dsp" => "EFFECTS_DSP_VERSION",
-    "simplaylist" => "SIMPLAYLIST_VERSION",
-    "plorg" => "PLORG_VERSION",
-    "waveform" => "WAVEFORM_VERSION",
-    "wave_seekbar" => "WAVEFORM_VERSION",
-    "scrobble" => "SCROBBLE_VERSION",
-    "albumart" => "ALBUMART_VERSION",
-    "album_art" => "ALBUMART_VERSION",
-    "biography" => "BIOGRAPHY_VERSION",
-    "queue_manager" => "QUEUE_MANAGER_VERSION",
-    "queue" => "QUEUE_MANAGER_VERSION",
-    "libvanced" => "LIBVANCED_VERSION",
-    "playvanced" => "PLAYVANCED_VERSION",
-    "shellvanced" => "SHELLVANCED_VERSION",
-    "milkvanced" => "MILKVANCED_VERSION",
-    "bandcamp" => "BANDCAMP_VERSION",
-    "cloud_streamer" => "CLOUD_STREAMER_VERSION",
-    "cloud" => "CLOUD_STREAMER_VERSION",
-    "tidal" => "TIDAL_VERSION",
-    "playback_controls" => "PLAYBACK_CONTROLS_VERSION"
+    "foo_library_shell" => "LIBRARY_SHELL_VERSION",
+    "foo_player_bar" => "PLAYER_BAR_VERSION",
+    "foo_album_grid" => "ALBUM_GRID_VERSION",
+    "foo_vis_milkdrop" => "MILKDROP_VISUALIZER_VERSION",
+    "foo_bandcamp" => "BANDCAMP_VERSION"
   }
 
   # Parse version.h and extract versions
@@ -103,7 +87,7 @@ module Fb2kVersions
 
     versions = {}
     File.readlines(version_file).each do |line|
-      # Match: #define SIMPLAYLIST_VERSION "1.1.0"
+      # Match: #define PLAYER_BAR_VERSION "1.0.0"
       if line =~ /#define\s+(\w+_VERSION)\s+"([^"]+)"/
         versions[$1] = $2
       end
@@ -112,7 +96,7 @@ module Fb2kVersions
   end
 
   # Get version for a component
-  # Usage: Fb2kVersions.get("simplaylist") => "1.1.0"
+  # Usage: Fb2kVersions.get("foo_player_bar") => "1.0.0"
   def self.get(component)
     const_name = VERSION_MAP[component.downcase]
     unless const_name
@@ -131,18 +115,15 @@ module Fb2kVersions
     version
   end
 
-  # Get version as integer (for CURRENT_PROJECT_VERSION)
-  # "1.1.0" => 2 (second release)
-  # "1.0.0" => 1 (first release)
-  def self.get_build_number(component)
-    version = get(component)
-    parts = version.split('.')
-    major = parts[0].to_i
-    minor = parts[1].to_i
-    patch = parts[2].to_i
+  # Build number from a "major.minor.patch" string: major*10000 + minor*100 + patch
+  # "1.0.0" => 10000, "1.2.3" => 10203
+  def self.build_number_for(version)
+    major, minor, patch = version.split('.').map(&:to_i)
+    major.to_i * 10000 + minor.to_i * 100 + patch.to_i
+  end
 
-    # Simple formula: major * 100 + minor * 10 + patch + 1
-    # 1.0.0 => 1, 1.1.0 => 2, 1.2.0 => 3, 2.0.0 => 11
-    (major - 1) * 10 + minor + 1
+  # Build number for a component (used for CURRENT_PROJECT_VERSION)
+  def self.get_build_number(component)
+    build_number_for(get(component))
   end
 end

@@ -1,5 +1,5 @@
 #!/usr/bin/env ruby
-# Generate Xcode project for foo_jl_shellvanced
+# Generate Xcode project for foo_jl_bandcamp
 
 require 'fileutils'
 require 'securerandom'
@@ -9,12 +9,12 @@ def generate_uuid
   SecureRandom.hex(12).upcase
 end
 
-PROJECT_NAME = "foo_jl_shellvanced"
-BUNDLE_ID = "com.foobar2000.foo-jl-shellvanced"
+PROJECT_NAME = "foo_jl_bandcamp"
+BUNDLE_ID = "com.foobar2000.foo-jl-bandcamp"
 SDK_PATH = Fb2kSdk.path
 
-COMPONENT_VERSION = Fb2kVersions.get("shellvanced")
-BUILD_NUMBER = Fb2kVersions.get_build_number("shellvanced")
+COMPONENT_VERSION = Fb2kVersions.get("foo_bandcamp")
+BUILD_NUMBER = Fb2kVersions.get_build_number("foo_bandcamp")
 
 uuid_project = generate_uuid
 uuid_main_group = generate_uuid
@@ -35,22 +35,15 @@ uuid_product = generate_uuid
 uuid_src_group = generate_uuid
 uuid_core_group = generate_uuid
 uuid_ui_group = generate_uuid
+uuid_api_group = generate_uuid
+uuid_services_group = generate_uuid
 uuid_integration_group = generate_uuid
-uuid_artists_group = generate_uuid
 uuid_resources_group = generate_uuid
 
 uuid_cocoa_framework = generate_uuid
 uuid_cocoa_framework_ref = generate_uuid
-uuid_quartz_framework = generate_uuid
-uuid_quartz_framework_ref = generate_uuid
 uuid_security_framework = generate_uuid
 uuid_security_framework_ref = generate_uuid
-uuid_sqlite_lib = generate_uuid
-uuid_sqlite_lib_ref = generate_uuid
-uuid_compression_lib = generate_uuid
-uuid_compression_lib_ref = generate_uuid
-uuid_zlib = generate_uuid
-uuid_zlib_ref = generate_uuid
 uuid_frameworks_group = generate_uuid
 
 uuid_sdk_lib = generate_uuid
@@ -66,14 +59,15 @@ uuid_pfc_lib_ref = generate_uuid
 
 core_files = Dir.glob("src/Core/*.{cpp,h,mm}").map { |f| File.basename(f) }
 ui_files = Dir.glob("src/UI/*.{cpp,h,mm}").map { |f| File.basename(f) }
+api_files = Dir.glob("src/API/*.{cpp,h,mm}").map { |f| File.basename(f) }
+services_files = Dir.glob("src/Services/*.{cpp,h,mm}").map { |f| File.basename(f) }
 integration_files = Dir.glob("src/Integration/*.{cpp,h,mm}").map { |f| File.basename(f) }
-artists_files = Dir.glob("src/Artists/*.{cpp,h,mm}").map { |f| File.basename(f) }
 resource_files = Dir.glob("Resources/*.xib").map { |f| File.basename(f) }
 
 file_uuids = {}
 file_ref_uuids = {}
 
-[core_files, ui_files, integration_files, artists_files].flatten.each do |file|
+[core_files, api_files, services_files, ui_files, integration_files].flatten.each do |file|
   file_uuids[file] = generate_uuid
   file_ref_uuids[file] = generate_uuid
 end
@@ -87,9 +81,10 @@ uuid_infoplist = generate_uuid
 
 puts "Generating Xcode project structure..."
 puts "  Core files: #{core_files.join(', ')}"
+puts "  API files: #{api_files.join(', ')}"
+puts "  Services files: #{services_files.join(', ')}"
 puts "  UI files: #{ui_files.join(', ')}"
 puts "  Integration files: #{integration_files.join(', ')}"
-puts "  Artists files: #{artists_files.join(', ')}"
 puts "  Resource files: #{resource_files.join(', ')}"
 
 FileUtils.mkdir_p("#{PROJECT_NAME}.xcodeproj")
@@ -106,7 +101,7 @@ pbxproj_content = <<~PBXPROJ
 /* Begin PBXBuildFile section */
 PBXPROJ
 
-[['Core', core_files], ['UI', ui_files], ['Integration', integration_files], ['Artists', artists_files]].each do |group, files|
+[['Core', core_files], ['API', api_files], ['Services', services_files], ['UI', ui_files], ['Integration', integration_files]].each do |group, files|
   files.each do |file|
     next if file.end_with?('.h')
     pbxproj_content += "\t\t#{file_uuids[file]} /* #{file} in Sources */ = {isa = PBXBuildFile; fileRef = #{file_ref_uuids[file]} /* #{file} */; };\n"
@@ -118,11 +113,7 @@ resource_files.each do |file|
 end
 
 pbxproj_content += "\t\t#{uuid_cocoa_framework} /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_cocoa_framework_ref} /* Cocoa.framework */; };\n"
-pbxproj_content += "\t\t#{uuid_quartz_framework} /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_quartz_framework_ref} /* QuartzCore.framework */; };\n"
 pbxproj_content += "\t\t#{uuid_security_framework} /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_security_framework_ref} /* Security.framework */; };\n"
-pbxproj_content += "\t\t#{uuid_sqlite_lib} /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_sqlite_lib_ref} /* libsqlite3.tbd */; };\n"
-pbxproj_content += "\t\t#{uuid_compression_lib} /* libcompression.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_compression_lib_ref} /* libcompression.tbd */; };\n"
-pbxproj_content += "\t\t#{uuid_zlib} /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_zlib_ref} /* libz.tbd */; };\n"
 
 pbxproj_content += "\t\t#{uuid_sdk_lib} /* libfoobar2000_SDK.a in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_sdk_lib_ref} /* libfoobar2000_SDK.a */; };\n"
 pbxproj_content += "\t\t#{uuid_helpers_lib} /* libfoobar2000_SDK_helpers.a in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_helpers_lib_ref} /* libfoobar2000_SDK_helpers.a */; };\n"
@@ -136,7 +127,7 @@ pbxproj_content += <<~PBXPROJ
 /* Begin PBXFileReference section */
 PBXPROJ
 
-[['Core', core_files], ['UI', ui_files], ['Integration', integration_files], ['Artists', artists_files]].each do |group, files|
+[['Core', core_files], ['API', api_files], ['Services', services_files], ['UI', ui_files], ['Integration', integration_files]].each do |group, files|
   files.each do |file|
     file_type = if file.end_with?('.h')
       'sourcecode.c.h'
@@ -159,11 +150,7 @@ pbxproj_content += "\t\t#{uuid_product} /* #{PROJECT_NAME}.component */ = {isa =
 pbxproj_content += "\t\t#{uuid_infoplist} /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = \"<group>\"; };\n"
 
 pbxproj_content += "\t\t#{uuid_cocoa_framework_ref} /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };\n"
-pbxproj_content += "\t\t#{uuid_quartz_framework_ref} /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };\n"
 pbxproj_content += "\t\t#{uuid_security_framework_ref} /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };\n"
-pbxproj_content += "\t\t#{uuid_sqlite_lib_ref} /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = \"sourcecode.text-based-dylib-definition\"; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };\n"
-pbxproj_content += "\t\t#{uuid_compression_lib_ref} /* libcompression.tbd */ = {isa = PBXFileReference; lastKnownFileType = \"sourcecode.text-based-dylib-definition\"; name = libcompression.tbd; path = usr/lib/libcompression.tbd; sourceTree = SDKROOT; };\n"
-pbxproj_content += "\t\t#{uuid_zlib_ref} /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = \"sourcecode.text-based-dylib-definition\"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };\n"
 
 pbxproj_content += "\t\t#{uuid_sdk_lib_ref} /* libfoobar2000_SDK.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libfoobar2000_SDK.a; path = \"#{SDK_PATH}/foobar2000/SDK/build/Release/libfoobar2000_SDK.a\"; sourceTree = \"<group>\"; };\n"
 pbxproj_content += "\t\t#{uuid_helpers_lib_ref} /* libfoobar2000_SDK_helpers.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libfoobar2000_SDK_helpers.a; path = \"#{SDK_PATH}/foobar2000/helpers/build/Release/libfoobar2000_SDK_helpers.a\"; sourceTree = \"<group>\"; };\n"
@@ -180,11 +167,7 @@ pbxproj_content += <<~PBXPROJ
 			buildActionMask = 2147483647;
 			files = (
 				#{uuid_cocoa_framework} /* Cocoa.framework in Frameworks */,
-				#{uuid_quartz_framework} /* QuartzCore.framework in Frameworks */,
 				#{uuid_security_framework} /* Security.framework in Frameworks */,
-				#{uuid_sqlite_lib} /* libsqlite3.tbd in Frameworks */,
-				#{uuid_compression_lib} /* libcompression.tbd in Frameworks */,
-				#{uuid_zlib} /* libz.tbd in Frameworks */,
 				#{uuid_sdk_lib} /* libfoobar2000_SDK.a in Frameworks */,
 				#{uuid_helpers_lib} /* libfoobar2000_SDK_helpers.a in Frameworks */,
 				#{uuid_component_client_lib} /* libfoobar2000_component_client.a in Frameworks */,
@@ -210,9 +193,10 @@ pbxproj_content += <<~PBXPROJ
 			isa = PBXGroup;
 			children = (
 				#{uuid_core_group} /* Core */,
+				#{uuid_api_group} /* API */,
+				#{uuid_services_group} /* Services */,
 				#{uuid_ui_group} /* UI */,
 				#{uuid_integration_group} /* Integration */,
-				#{uuid_artists_group} /* Artists */,
 			);
 			path = src;
 			sourceTree = "<group>";
@@ -229,6 +213,34 @@ end
 pbxproj_content += <<~PBXPROJ
 			);
 			path = Core;
+			sourceTree = "<group>";
+		};
+		#{uuid_api_group} /* API */ = {
+			isa = PBXGroup;
+			children = (
+PBXPROJ
+
+api_files.each do |file|
+  pbxproj_content += "\t\t\t\t#{file_ref_uuids[file]} /* #{file} */,\n"
+end
+
+pbxproj_content += <<~PBXPROJ
+			);
+			path = API;
+			sourceTree = "<group>";
+		};
+		#{uuid_services_group} /* Services */ = {
+			isa = PBXGroup;
+			children = (
+PBXPROJ
+
+services_files.each do |file|
+  pbxproj_content += "\t\t\t\t#{file_ref_uuids[file]} /* #{file} */,\n"
+end
+
+pbxproj_content += <<~PBXPROJ
+			);
+			path = Services;
 			sourceTree = "<group>";
 		};
 		#{uuid_ui_group} /* UI */ = {
@@ -259,20 +271,6 @@ pbxproj_content += <<~PBXPROJ
 			path = Integration;
 			sourceTree = "<group>";
 		};
-		#{uuid_artists_group} /* Artists */ = {
-			isa = PBXGroup;
-			children = (
-PBXPROJ
-
-artists_files.each do |file|
-  pbxproj_content += "\t\t\t\t#{file_ref_uuids[file]} /* #{file} */,\n"
-end
-
-pbxproj_content += <<~PBXPROJ
-			);
-			path = Artists;
-			sourceTree = "<group>";
-		};
 		#{uuid_resources_group} /* Resources */ = {
 			isa = PBXGroup;
 			children = (
@@ -292,11 +290,7 @@ pbxproj_content += <<~PBXPROJ
 			isa = PBXGroup;
 			children = (
 				#{uuid_cocoa_framework_ref} /* Cocoa.framework */,
-				#{uuid_quartz_framework_ref} /* QuartzCore.framework */,
 				#{uuid_security_framework_ref} /* Security.framework */,
-				#{uuid_sqlite_lib_ref} /* libsqlite3.tbd */,
-				#{uuid_compression_lib_ref} /* libcompression.tbd */,
-				#{uuid_zlib_ref} /* libz.tbd */,
 				#{uuid_sdk_lib_ref} /* libfoobar2000_SDK.a */,
 				#{uuid_helpers_lib_ref} /* libfoobar2000_SDK_helpers.a */,
 				#{uuid_component_client_lib_ref} /* libfoobar2000_component_client.a */,
@@ -390,7 +384,7 @@ pbxproj_content += <<~PBXPROJ
 			files = (
 PBXPROJ
 
-[['Core', core_files], ['UI', ui_files], ['Integration', integration_files], ['Artists', artists_files]].each do |group, files|
+[['Core', core_files], ['API', api_files], ['Services', services_files], ['UI', ui_files], ['Integration', integration_files]].each do |group, files|
   files.each do |file|
     next if file.end_with?('.h')
     pbxproj_content += "\t\t\t\t#{file_uuids[file]} /* #{file} in Sources */,\n"

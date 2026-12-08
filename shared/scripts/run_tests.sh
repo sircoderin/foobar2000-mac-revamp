@@ -33,3 +33,9 @@ echo "==> Running unit tests..."
 for bin in "${BINARIES[@]}"; do
     "$bin"
 done
+
+echo "==> Running Ruby tests..."
+for rb_test in "$SHARED_DIR"/Tests/*_test.rb; do
+    [ -e "$rb_test" ] || continue
+    ruby "$rb_test"
+done

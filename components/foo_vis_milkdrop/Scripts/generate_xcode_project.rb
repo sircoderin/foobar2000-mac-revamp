@@ -13,8 +13,8 @@ PROJECT_NAME = "foo_jl_milkvanced"
 BUNDLE_ID = "com.foobar2000.foo-jl-milkvanced"
 SDK_PATH = Fb2kSdk.path
 
-COMPONENT_VERSION = Fb2kVersions.get("milkvanced")
-BUILD_NUMBER = Fb2kVersions.get_build_number("milkvanced")
+COMPONENT_VERSION = Fb2kVersions.get("foo_vis_milkdrop")
+BUILD_NUMBER = Fb2kVersions.get_build_number("foo_vis_milkdrop")
 
 uuid_project = generate_uuid
 uuid_main_group = generate_uuid
