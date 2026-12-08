@@ -1,5 +1,5 @@
 #!/usr/bin/env ruby
-# Generate Xcode project for foo_jl_playvanced
+# Generate Xcode project for foo_player_bar
 
 require 'fileutils'
 require 'securerandom'
@@ -9,8 +9,8 @@ def generate_uuid
   SecureRandom.hex(12).upcase
 end
 
-PROJECT_NAME = "foo_jl_playvanced"
-BUNDLE_ID = "com.foobar2000.foo-jl-playvanced"
+PROJECT_NAME = "foo_player_bar"
+BUNDLE_ID = "com.foobar2000.foo-player-bar"
 SDK_PATH = Fb2kSdk.path
 
 COMPONENT_VERSION = Fb2kVersions.get("foo_player_bar")
@@ -473,6 +473,7 @@ pbxproj_content += <<~PBXPROJ
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = #{BUILD_NUMBER};
 				GENERATE_INFOPLIST_FILE = NO;
@@ -506,6 +507,7 @@ pbxproj_content += <<~PBXPROJ
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = #{BUILD_NUMBER};
 				GENERATE_INFOPLIST_FILE = NO;

@@ -1,9 +1,9 @@
 //
 //  TestHarness.h
-//  foo_jl_playvanced_mac
+//  foo_player_bar
 //
 //  Check macros, counters and pass/fail epilogue for the standalone Core
-//  unit tests (copied from ShellVanced). Plain C++.
+//  unit tests (copied from Library Shell). Plain C++.
 //
 
 #pragma once

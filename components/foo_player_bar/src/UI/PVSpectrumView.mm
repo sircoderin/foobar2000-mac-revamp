@@ -1,6 +1,6 @@
 //
 //  PVSpectrumView.mm
-//  foo_jl_playvanced_mac
+//  foo_player_bar
 //
 
 #import "PVSpectrumView.h"

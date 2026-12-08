@@ -1104,8 +1104,8 @@ static NSPasteboardType const kSimPlaylistPBType = @"com.foobar2000.simplaylist.
 #pragma mark - Shortcut hints (⌘ held)
 
 // Which buttons get a label, left to right, and what it says. Each key is listed only
-// when pressing it would do something right now (see PlayVancedShortcuts.mm; the
-// visualizer's ⌥⌘V is handled by ShellVanced). Space is left out on purpose: next to
+// when pressing it would do something right now (see PlayerBarShortcuts.mm; the
+// visualizer's ⌥⌘V is handled by Library Shell). Space is left out on purpose: next to
 // the play button while ⌘ is down it would read as ⌘Space, which opens Spotlight.
 - (NSArray<NSDictionary *> *)shortcutHintEntries {
     NSResponder *fr = self.window.firstResponder;

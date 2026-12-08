@@ -1,7 +1,7 @@
 //
-//  PlayVancedShortcuts.mm
+//  PlayerBarShortcuts.mm
 //  App-wide playback shortcuts via a local key-down monitor, scoped to the
-//  window that hosts a PlayVanced bar (and its Up Next popover).
+//  window that hosts a Player Bar bar (and its Up Next popover).
 //
 //    Space        play / pause; when stopped, starts "Now Playing" at its
 //                 focus (not while a text field has focus)
@@ -12,9 +12,9 @@
 //    ⌥⌘U          toggle the Up Next popover
 //
 
-#import "PlayVancedShortcuts.h"
-#import "PlayVancedCallbacks.h"
-#import "../UI/PlayVancedController.h"
+#import "PlayerBarShortcuts.h"
+#import "PlayerBarCallbacks.h"
+#import "../UI/PlayerBarController.h"
 #import "../../../../shared/UpNext.h"
 
 static id g_keyMonitor = nil;
@@ -32,9 +32,9 @@ enum : unsigned short {
     kKeyU     = 32,
 };
 
-PlayVancedController *controllerForWindow(NSWindow *window) {
+PlayerBarController *controllerForWindow(NSWindow *window) {
     if (!window) return nil;
-    for (PlayVancedController *c in PlayVancedCallbackManager_controllers()) {
+    for (PlayerBarController *c in PlayerBarCallbackManager_controllers()) {
         if ([c ownsWindow:window]) return c;
     }
     return nil;
@@ -90,7 +90,7 @@ bool runPlayback(F &&f) {
 // Returns YES when the event was handled (and should be consumed).
 BOOL handleKeyDown(NSEvent *event) {
     NSWindow *window = event.window;
-    PlayVancedController *controller = controllerForWindow(window);
+    PlayerBarController *controller = controllerForWindow(window);
     if (!controller) return NO;
     // Any key hides the bar's ⌘ hints. Said here because this monitor may consume the
     // event before the hints' own (observe-only) monitor sees it.
@@ -156,7 +156,7 @@ BOOL handleKeyDown(NSEvent *event) {
 
 } // namespace
 
-void PlayVancedShortcuts_install(void) {
+void PlayerBarShortcuts_install(void) {
     if (g_keyMonitor) return;
     g_keyMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
                                                          handler:^NSEvent *(NSEvent *event) {
@@ -166,7 +166,7 @@ void PlayVancedShortcuts_install(void) {
     }];
 }
 
-void PlayVancedShortcuts_uninstall(void) {
+void PlayerBarShortcuts_uninstall(void) {
     if (!g_keyMonitor) return;
     [NSEvent removeMonitor:g_keyMonitor];
     g_keyMonitor = nil;

@@ -1,6 +1,6 @@
 //
 //  ShortcutHintCoreTests.cpp
-//  foo_jl_playvanced_mac
+//  foo_player_bar
 //
 //  The ⌘-held timing rule shared by the player bar and the sidebar.
 //

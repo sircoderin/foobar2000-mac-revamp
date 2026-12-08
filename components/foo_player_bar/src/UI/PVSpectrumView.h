@@ -1,6 +1,6 @@
 //
 //  PVSpectrumView.h
-//  foo_jl_playvanced_mac
+//  foo_player_bar
 //
 //  Background spectrum behind the Now Playing bar's controls (ported from
 //  spotifast's player bar). Never takes mouse events.

@@ -1,6 +1,6 @@
 //
 //  SpectrumCore.cpp
-//  foo_jl_playvanced_mac
+//  foo_player_bar
 //
 
 #include "SpectrumCore.h"

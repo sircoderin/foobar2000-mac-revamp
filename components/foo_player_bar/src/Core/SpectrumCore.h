@@ -1,6 +1,6 @@
 //
 //  SpectrumCore.h
-//  foo_jl_playvanced_mac
+//  foo_player_bar
 //
 //  Pure C++ port of spotifast's player-bar spectrum: Winamp's 512-point FFT,
 //  its 75 semitone bands, the "wide" analyser (smooth falls, peak caps), and

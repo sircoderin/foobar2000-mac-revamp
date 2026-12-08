@@ -9,9 +9,9 @@
 
 namespace {
 
-const char* const kStateKey = "foo_jl_playvanced.resume_state";
+const char* const kStateKey = "foo_player_bar.resume_state";
 
-// Queue Manager's keys (read once when PlayVanced has no state of its own, then cleared).
+// Queue Manager's keys (read once when Player Bar has no state of its own, then cleared).
 const char* const kLegacyPaths = "foo_jl_queue_manager.saved_queue_paths";
 const char* const kLegacyPlayingIndex = "foo_jl_queue_manager.saved_playing_index";
 const char* const kLegacyPosition = "foo_jl_queue_manager.saved_playback_position";
@@ -58,7 +58,7 @@ bool queueManagerInstalled() {
     return false;
 }
 
-// True when PlayVanced handles resume (Queue Manager is not installed).
+// True when Player Bar handles resume (Queue Manager is not installed).
 bool active() {
     NSCAssert(NSThread.isMainThread, @"PVResume is main-thread-only");
     if (g_gate == Gate::Unknown) g_gate = queueManagerInstalled() ? Gate::QueueManager : Gate::Active;
@@ -144,7 +144,7 @@ void saveNow() {
         fb2k::configStore::get()->setConfigString(kStateKey, upnext::encodeResumeState(s).c_str());
         g_lastSave = monotonicNow();
     } catch (...) {
-        console::error("[PlayVanced] Failed to save playback state for resume");
+        console::error("[Player Bar] Failed to save playback state for resume");
     }
 }
 
@@ -270,16 +270,16 @@ void restore() {
                 size_t queued = 0;
                 for (const auto& op : plan.queue) if (op.entry != upnext::kNoIndex) ++queued;
                 if (plan.start == upnext::ResumeStart::None) {
-                    FB2K_console_formatter() << "[PlayVanced] Resumed: " << (unsigned)queued << " queued";
+                    FB2K_console_formatter() << "[Player Bar] Resumed: " << (unsigned)queued << " queued";
                 } else {
                     const long secs = (long)plan.seekTo;
-                    FB2K_console_formatter() << "[PlayVanced] Resumed: " << (unsigned)queued << " queued, at "
+                    FB2K_console_formatter() << "[Player Bar] Resumed: " << (unsigned)queued << " queued, at "
                                              << (unsigned)(secs / 60) << ":" << pfc::format_int(secs % 60, 2);
                 }
             }
         }
     } catch (...) {
-        console::error("[PlayVanced] Failed to restore playback state");
+        console::error("[Player Bar] Failed to restore playback state");
     }
     g_restored = true;
 }
@@ -288,8 +288,8 @@ void restore() {
 
 void PVResume_onInit() {
     if (!active()) {
-        console::info("[PlayVanced] Queue Manager is installed; it handles resume after restart. "
-                      "Remove it to let PlayVanced do it.");
+        console::info("[Player Bar] Queue Manager is installed; it handles resume after restart. "
+                      "Remove it to let Player Bar do it.");
         // Queue Manager owns the state while installed: drop ours so its keys are read once it is removed.
         try { fb2k::configStore::get()->setConfigString(kStateKey, ""); } catch (...) {}
         return;

@@ -5,7 +5,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface PlayVancedController : NSViewController
+@interface PlayerBarController : NSViewController
 
 - (void)handleNewTrack:(metadb_handle_ptr)track;
 - (void)handlePlaybackStarting:(play_control::t_track_command)command;

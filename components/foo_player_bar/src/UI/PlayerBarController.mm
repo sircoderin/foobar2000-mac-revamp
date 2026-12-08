@@ -1,16 +1,16 @@
-#import "PlayVancedController.h"
+#import "PlayerBarController.h"
 #import "NowPlayingView.h"
 #import "UpNextPopoverController.h"
 #import "../Core/TrackInfo.h"
 #import "../Core/ArtworkFetcher.h"
-#import "../Integration/PlayVancedCallbacks.h"
+#import "../Integration/PlayerBarCallbacks.h"
 #import "../../../../shared/UIStyles.h"
 #import "../../../../shared/UpNext.h"
 
-@interface PlayVancedController () <NowPlayingViewDelegate>
+@interface PlayerBarController () <NowPlayingViewDelegate>
 @end
 
-@implementation PlayVancedController {
+@implementation PlayerBarController {
     NowPlayingView     *_barView;
     UpNextPopoverController *_upNext;
     metadb_handle_ptr   _currentTrack;
@@ -95,7 +95,7 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
                                              selector:@selector(nowPlayingViewVisibilityChanged:)
                                                  name:@"fb2k.nowPlayingViewDidChange"
                                                object:nil];
-    // ShellVanced (if loaded) answers with a didChange: the button appears only then.
+    // Library Shell (if loaded) answers with a didChange: the button appears only then.
     [[NSNotificationCenter defaultCenter] postNotificationName:@"fb2k.nowPlayingViewQuery" object:nil];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -104,7 +104,7 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
                                                object:nil];
     [[NSNotificationCenter defaultCenter] postNotificationName:@"fb2k.visualizerViewQuery" object:nil];
 
-    // ShellVanced's album and playlist pages set ratings too; playback statistics don't always
+    // Library Shell's album and playlist pages set ratings too; playback statistics don't always
     // raise a metadb change, so they say so.
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(ratingDidChange:)
@@ -557,14 +557,14 @@ static metadb_handle_ptr openingTrack(play_control::t_track_command command) {
 
     auto cmm = contextmenu_manager_v2::tryGet();
     if (!cmm.is_valid()) {
-        FB2K_console_formatter() << "[PlayVanced] Rating command unavailable: context menu v2 is not available";
+        FB2K_console_formatter() << "[Player Bar] Rating command unavailable: context menu v2 is not available";
         return;
     }
 
     cmm->init_context_ex(handles, contextmenu_manager::flag_view_full, contextmenu_item::caller_active_playlist_selection);
     menu_tree_item::ptr root = cmm->build_menu();
     if (!root.is_valid()) {
-        FB2K_console_formatter() << "[PlayVanced] Rating command unavailable: context menu root is empty";
+        FB2K_console_formatter() << "[Player Bar] Rating command unavailable: context menu root is empty";
         return;
     }
 
@@ -579,7 +579,7 @@ static metadb_handle_ptr openingTrack(play_control::t_track_command command) {
         return;
     }
 
-    FB2K_console_formatter() << "[PlayVanced] No native rating command matched requested rating " << (long)rating;
+    FB2K_console_formatter() << "[Player Bar] No native rating command matched requested rating " << (long)rating;
 }
 
 - (BOOL)findTrackByPath:(NSString *)path playlist:(t_size *)outPlaylist item:(t_size *)outItem {
@@ -634,7 +634,7 @@ static metadb_handle_ptr openingTrack(play_control::t_track_command command) {
             upnext::fb::addToQueue(items);
         }
     } catch (...) {
-        FB2K_console_formatter() << "[PlayVanced] Error adding dropped tracks to Up Next";
+        FB2K_console_formatter() << "[Player Bar] Error adding dropped tracks to Up Next";
     }
 }
 
@@ -662,7 +662,7 @@ static metadb_handle_ptr openingTrack(play_control::t_track_command command) {
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_upNext close];
-    PlayVancedCallbackManager::instance().unregisterController(self);
+    PlayerBarCallbackManager::instance().unregisterController(self);
 }
 
 @end

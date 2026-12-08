@@ -2,14 +2,14 @@
 #include "../../../../shared/common_about.h"
 #include "../../../../shared/version.h"
 
-#import "../UI/PlayVancedController.h"
+#import "../UI/PlayerBarController.h"
 #import "../Core/ArtworkFetcher.h"
-#import "PlayVancedShortcuts.h"
+#import "PlayerBarShortcuts.h"
 #import "PVSpectrumFeed.h"
 #import "PVResume.h"
 
 COMPONENT_ABOUT(
-    "PlayVanced",
+    "Player Bar",
     PLAYER_BAR_VERSION,
     "Now Playing panel for foobar2000 macOS\n\n"
     "Features:\n"
@@ -21,61 +21,55 @@ COMPONENT_ABOUT(
     "- Dark mode and glass effect support"
 );
 
-VALIDATE_COMPONENT_FILENAME("foo_jl_playvanced.component");
+VALIDATE_COMPONENT_FILENAME("foo_player_bar.component");
 
 namespace {
     // {D7A3E5B1-4F8C-2D6E-9B1A-3C5D7E8F0A2B}
-    static const GUID g_guid_playvanced = {
+    static const GUID g_guid_player_bar = {
         0xD7A3E5B1, 0x4F8C, 0x2D6E,
         {0x9B, 0x1A, 0x3C, 0x5D, 0x7E, 0x8F, 0x0A, 0x2B}
     };
 
-    class playvanced_ui_element : public ui_element_mac {
+    class player_bar_ui_element : public ui_element_mac {
     public:
         service_ptr instantiate(service_ptr arg) override {
             @autoreleasepool {
-                PlayVancedController* controller = [[PlayVancedController alloc] init];
-                PlayVancedCallbackManager::instance().registerController(controller);
+                PlayerBarController* controller = [[PlayerBarController alloc] init];
+                PlayerBarCallbackManager::instance().registerController(controller);
                 return fb2k::wrapNSObject(controller);
             }
         }
 
         bool match_name(const char* name) override {
-            return strcmp(name, "PlayVanced") == 0 ||
-                   strcmp(name, "playvanced") == 0 ||
-                   strcmp(name, "play_vanced") == 0 ||
-                   strcmp(name, "NowPlaying") == 0 ||
-                   strcmp(name, "nowplaying") == 0 ||
-                   strcmp(name, "now_playing") == 0 ||
-                   strcmp(name, "foo_jl_playvanced") == 0 ||
-                   strcmp(name, "jl_playvanced") == 0;
+            return strcmp(name, "Player Bar") == 0 ||
+                   strcmp(name, "player_bar") == 0;
         }
 
         fb2k::stringRef get_name() override {
-            return fb2k::makeString("PlayVanced");
+            return fb2k::makeString("Player Bar");
         }
 
         GUID get_guid() override {
-            return g_guid_playvanced;
+            return g_guid_player_bar;
         }
     };
 
-    FB2K_SERVICE_FACTORY(playvanced_ui_element);
+    FB2K_SERVICE_FACTORY(player_bar_ui_element);
 }
 
-class playvanced_init : public initquit {
+class player_bar_init : public initquit {
 public:
     void on_init() override {
-        console::info("[PlayVanced] Component initialized");
-        PlayVancedShortcuts_install();
+        console::info("[Player Bar] Component initialized");
+        PlayerBarShortcuts_install();
         PVResume_onInit();
     }
 
     void on_quit() override {
         PVResume_onQuit();
-        PlayVancedShortcuts_uninstall();
+        PlayerBarShortcuts_uninstall();
         [PVSpectrumFeed shutdownShared];
     }
 };
 
-FB2K_SERVICE_FACTORY(playvanced_init);
+FB2K_SERVICE_FACTORY(player_bar_init);

@@ -1,6 +1,6 @@
 //
 //  PVSpectrumFeed.h
-//  foo_jl_playvanced_mac
+//  foo_player_bar
 //
 //  Shared tap on foobar2000's visualisation_stream for the bar's spectrum.
 //  Main thread only. Shut down from initquit::on_quit; never touches the SDK after.

@@ -4,16 +4,16 @@
 #include <mutex>
 
 #ifdef __OBJC__
-@class PlayVancedController;
+@class PlayerBarController;
 #endif
 
-class PlayVancedCallbackManager {
+class PlayerBarCallbackManager {
 public:
-    static PlayVancedCallbackManager& instance();
+    static PlayerBarCallbackManager& instance();
 
 #ifdef __OBJC__
-    void registerController(PlayVancedController* controller);
-    void unregisterController(PlayVancedController* controller);
+    void registerController(PlayerBarController* controller);
+    void unregisterController(PlayerBarController* controller);
 #endif
 
     void onPlaybackNewTrack(metadb_handle_ptr track);
@@ -32,7 +32,7 @@ public:
     metadb_handle_ptr getCurrentPlayingTrack() const;
 
 private:
-    PlayVancedCallbackManager() = default;
+    PlayerBarCallbackManager() = default;
     metadb_handle_ptr m_playingTrack;
     mutable std::mutex m_trackMutex;
 };

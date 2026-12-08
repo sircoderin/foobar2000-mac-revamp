@@ -1,6 +1,6 @@
 //
 //  PVSpectrumFeed.mm
-//  foo_jl_playvanced_mac
+//  foo_player_bar
 //
 
 #import "PVSpectrumFeed.h"
@@ -23,8 +23,8 @@ namespace {
 constexpr size_t kWindow = 512;
 constexpr double kRate = 44100.0;
 
-const char *const kOpacityKey = "foo_jl_playvanced.spectrum_opacity";   // int percent 10-100, default 65
-const char *const kSpectrumKey = "foo_jl_playvanced.show_spectrum_v2";   // bool, default false (opt-in)
+const char *const kOpacityKey = "foo_player_bar.spectrum_opacity";   // int percent 10-100, default 65
+const char *const kSpectrumKey = "foo_player_bar.show_spectrum_v2";   // bool, default false (opt-in)
 
 }
 

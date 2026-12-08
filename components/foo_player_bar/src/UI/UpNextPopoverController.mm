@@ -30,7 +30,7 @@ static const CGFloat kHeaderRowHeight = 30.0;
 static const CGFloat kThumbSize      = 34.0;
 static const NSTimeInterval kReopenGuard = 0.25;
 
-static NSPasteboardType const kUpNextRowPBType = @"com.foobar2000.playvanced.upnext.rows";
+static NSPasteboardType const kUpNextRowPBType = @"com.foobar2000.player-bar.upnext.rows";
 
 static NSString *formatDuration(double seconds) {
     if (seconds <= 0 || !isfinite(seconds)) return @"";
@@ -748,7 +748,7 @@ static NSNumber *selectionKey(Section section, size_t index) {
 
         if (queueRows.count) {
             // Re-read the queue and match rows by handle (prefer the same slot):
-            // it may have advanced since the last reload.
+            // it may have moved on since the last reload.
             pfc::list_t<t_playback_queue_item> queue;
             pm->queue_get_contents(queue);
             const t_size qCount = queue.get_count();
@@ -802,7 +802,7 @@ static NSNumber *selectionKey(Section section, size_t index) {
 - (void)clearPressed:(id)sender {
     if (!_nextEditable || _nextCount == 0) return;
     try {
-        // Recompute from live state: the track may have advanced since the
+        // Recompute from live state: the track may have moved on since the
         // last (coalesced) reload, and the playing item must never be removed.
         auto pm = playlist_manager::get();
         t_size np = pm->find_playlist(upnext::kNowPlayingName);

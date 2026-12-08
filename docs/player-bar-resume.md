@@ -1,9 +1,9 @@
-# PlayVanced: resume after restart
+# Player Bar: resume after restart
 
-Code: `extensions/foo_jl_playvanced_mac/src/Integration/PVResume.mm` (SDK glue). The planner and codec are pure C++ in `shared/UpNextCore.h` ("Resume after restart"), with tests in `shared/Tests/UpNextCoreTests.cpp`.
+Code: `extensions/foo_player_bar/src/Integration/PVResume.mm` (SDK glue). The planner and codec are pure C++ in `shared/UpNextCore.h` ("Resume after restart"), with tests in `shared/Tests/UpNextCoreTests.cpp`.
 
 ## Saved state
-- Config key `foo_jl_playvanced.resume_state`: one string, written in one `fb2k::configStore` call.
+- Config key `foo_player_bar.resume_state`: one string, written in one `fb2k::configStore` call.
 - v1 record: newline-separated lines, tab-separated fields:
   - `resume v1` (header)
   - `playing<TAB>path<TAB>subsong<TAB>playlist<TAB>item` (only when a track was playing)
@@ -21,8 +21,8 @@ Code: `extensions/foo_jl_playvanced_mac/src/Integration/PVResume.mm` (SDK glue).
 - A shutdown stop (`stop_reason_shutting_down`) arrives before `on_quit`. The last playing track, location and position are cached so the final save still has them. A normal stop saves "nothing playing".
 
 ## Queue Manager gate and migration
-- If a `ui_element_mac` with Queue Manager's GUID is registered, PVResume does nothing. At init it logs that, and it clears its own key: Queue Manager owns the state while installed, so a stale PlayVanced state must not win over Queue Manager's newer one after Queue Manager is removed.
-- At launch, if the PlayVanced key is empty or invalid, the six `foo_jl_queue_manager.saved_*` keys are converted with `resumeStateFromQueueManager`. When that gives a state, the six keys are reset, so the migration runs once.
+- If a `ui_element_mac` with Queue Manager's GUID is registered, PVResume does nothing. At init it logs that, and it clears its own key: Queue Manager owns the state while installed, so a stale Player Bar state must not win over Queue Manager's newer one after Queue Manager is removed.
+- At launch, if the Player Bar key is empty or invalid, the six `foo_jl_queue_manager.saved_*` keys are converted with `resumeStateFromQueueManager`. When that gives a state, the six keys are reset, so the migration runs once.
 
 ## Paused start at a playlist position
 - The SDK has no call that starts a given playlist item paused without activating its playlist. `playback_control::start(cmd, paused)` acts on the focused item of the active playlist, and `playlist_execute_default_action` plays unpaused.

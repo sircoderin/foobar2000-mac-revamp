@@ -22,7 +22,7 @@
         _cache = [[NSCache alloc] init];
         _cache.countLimit = 200;
         _pending = [NSMutableSet set];
-        _loadQueue = dispatch_queue_create("com.foobar2000.playvanced.artwork",
+        _loadQueue = dispatch_queue_create("foo_player_bar.artwork",
                                            DISPATCH_QUEUE_CONCURRENT);
     }
     return self;
