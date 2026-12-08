@@ -3,7 +3,6 @@
 ## [1.0.0] - Unreleased
 
 - **MilkDrop Visualizer**: Renders MilkDrop presets with the bundled libprojectM, driven by the playing music.
-- **Renamed** from MilkVanced.
 
 ## Before the rename (as MilkVanced)
 

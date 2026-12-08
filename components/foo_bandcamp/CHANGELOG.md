@@ -3,7 +3,6 @@
 ## [1.0.0] - Unreleased
 
 - **Bandcamp**: Streams your Bandcamp purchases and matches them with your local library.
-- **Renamed** from foo_jl_bandcamp.
 
 ## Before the rename (as foo_jl_bandcamp)
 

@@ -3,7 +3,6 @@
 ## [1.0.0] - Unreleased
 
 - **Album Grid**: Album-first library browser with cover thumbnails and quick queue/play actions.
-- **Renamed** from AlbumViewVanced.
 
 ## Before the rename (as AlbumViewVanced)
 

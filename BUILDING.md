@@ -1,6 +1,6 @@
 # Building
 
-Needs a Mac with Xcode (and its command line tools), Ruby, `cmake` and `7z` (for the SDK download and the MilkDrop Visualizer's projectM build).
+Needs a Mac with Xcode (and its command line tools), Ruby, and `cmake` (for the MilkDrop Visualizer's projectM build). `7z` is optional: `Scripts/ci/setup_sdk.sh` extracts the SDK with macOS's own `tar` first and falls back to `7z` or `7zz`.
 
 ## 1. SDK
 
@@ -27,7 +27,7 @@ A build counts only when `BUILD SUCCEEDED` is printed. Always build through `Scr
 
 ## 3. Tests
 
-Each component's build runs its tests first (`components/<name>/Scripts/run_tests.sh`) and stops if one fails. Run them alone with that script. Repo-level tests:
+Each component's build runs its tests first (`components/<name>/Scripts/run_tests.sh`) and stops if one fails. Run them alone with that script. Repo-level tests (`jq` is needed only for `release_lib_test.sh`):
 
 ```bash
 /bin/bash Scripts/tests/release_lib_test.sh
@@ -41,4 +41,4 @@ Scripts/ci/build_all.sh              # builds, tests and packages all five into 
 Scripts/ci/release.sh --dry-run      # prints which releases would be published; changes nothing
 ```
 
-`build_all.sh` never installs anything. `release.sh` without `--dry-run` publishes GitHub releases and needs `gh`, `jq` and `GH_TOKEN`; the workflow in `.github/workflows/build-and-release.yml` runs it on pushes to `main`.
+`build_all.sh` never installs anything. `release.sh` without `--dry-run` publishes GitHub releases and needs `gh` and `GH_TOKEN`; the workflow in `.github/workflows/build-and-release.yml` runs it on pushes to `main`.

@@ -1,6 +1,6 @@
 # MilkDrop Visualizer (foo_vis_milkdrop)
 
-> Part of [foobar2000 macOS Components Suite](../../README.md)
+Part of [foobar2000-mac-shell](https://github.com/sircoderin/foobar2000-mac-shell).
 
 **[Changelog](CHANGELOG.md)**
 

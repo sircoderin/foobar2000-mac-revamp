@@ -12,4 +12,4 @@ All five components are released from this repo. Each has its own detailed `CHAN
 
 ## Before the rename
 
-Earlier history of these components lives in the fork they came from, Jenda Legenda's [fb2k-components-mac-suite](https://github.com/JendaT/fb2k-components-mac-suite), and in the "Before the rename" sections of the component changelogs.
+Earlier history of these components is in this repo's git history and in the "Before the rename" sections of the component changelogs.

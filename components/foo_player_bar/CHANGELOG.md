@@ -3,7 +3,6 @@
 ## [1.0.0] - Unreleased
 
 - **Player Bar**: Now Playing bar with transport controls, progress, volume, Up Next queue and resume after restart.
-- **Renamed** from PlayVanced.
 
 ## Before the rename (as PlayVanced)
 

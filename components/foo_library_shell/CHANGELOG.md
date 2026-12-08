@@ -2,7 +2,7 @@
 
 ## [1.0.0] - Unreleased
 
-- **Library Shell**: A "Your Library" sidebar with playlist, album and artist pages around a hosted Album Grid. **Renamed** from ShellVanced.
+- **Library Shell**: A "Your Library" sidebar with playlist, album and artist pages around a hosted Album Grid.
 
 ## Before the rename (as ShellVanced)
 
