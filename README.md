@@ -15,9 +15,9 @@ A Spotify-style shell for foobar2000 v2 on macOS, made of five components.
 
 ## Requirements
 
-- An Apple Silicon Mac, macOS 12 or newer
+- macOS 12 or newer
 - foobar2000 v2 for Mac
-- MilkDrop Visualizer runs on Apple Silicon only; the other four components are universal builds
+- An Apple Silicon Mac. MilkDrop Visualizer runs only on Apple Silicon; the other four are universal builds that also run on Intel
 
 ## Install
 

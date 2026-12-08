@@ -12,12 +12,11 @@ Apply this pattern when adding logic to any component.
    metadb/file_info reads happen in the caller. Foundation value types
    (NSString, NSDictionary, NSDate) are acceptable; AppKit is not.
 
-2. **Host data crosses the boundary one of three ways:**
+2. **Host data crosses the boundary one of two ways:**
    - plain event/parameter values (Player Bar `SpectrumCore`: samples in,
      band levels out),
-   - mirrored properties the UI copies in (Library Shell `PlaylistPageCore`),
-   - `std::function` callback structs whose lambdas wrap the SDK
-     (Bandcamp `ResolverCore`, which is handed its lookups as `std::function`).
+   - `std::function` callbacks the caller supplies (MilkDrop Visualizer `PresetCycleCore::setCandidateChooser`
+     takes a `std::function<size_t(size_t)>`; Library Shell `ShellCore`'s `removeIf` takes a predicate).
 
 3. **Inject time and secrets.** No `[NSDate date]`, `time(nullptr)`, or
    `CFAbsoluteTimeGetCurrent()` inside testable logic — take `now` (or a clock

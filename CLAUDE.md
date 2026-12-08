@@ -57,7 +57,6 @@ Keep entries compact: one line per item, bold the area, then a short description
 
 - Commit with the GitHub noreply address.
 - Never add author names, initials or donation links to code, docs, release notes or commit messages.
-- Unsigned builds are fine; unsigned commits must not be pushed.
 
 ## Knowledge base
 
