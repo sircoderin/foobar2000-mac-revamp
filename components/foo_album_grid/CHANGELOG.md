@@ -1,8 +1,15 @@
-# Changelog
+# Album Grid Changelog
 
-## [Unreleased]
+## [1.0.0] - Unreleased
 
-### Added
+- **Album Grid**: Album-first library browser with cover thumbnails and quick queue/play actions.
+- **Renamed** from AlbumViewVanced.
+
+## Before the rename (as AlbumViewVanced)
+
+### [Unreleased]
+
+#### Added
 - **Play / Play Next / Add to Queue**: Unified actions on albums and tracks; all playback goes through the single "Now Playing" up-next list.
 - **Artist filter**: `setArtistFilter:` API shows an artist's albums plus an "Appears on" section (used by ShellVanced's artist page).
 - **Search shortcuts**: ⌘F / ⌘L focus the search field.
@@ -17,12 +24,12 @@
 - **Wishlist sorting**: A menu next to the search field sorts the wishlist by artist or by date added (newest first).
 - **Wishlist**: `setWishlistSource:` shows the Bandcamp wishlist (search by title, artist and seller); artist pages get a "Wishlist" section after "Appears on".
 
-### Changed
+#### Changed
 - **Album stars**: Display-only, showing the average of the rated tracks; rate tracks individually (clicking an album's stars no longer rates every track).
 - **Context menu**: Replaces "Add to Now Playing" / "Add to Playback Queue" with the unified actions; duplicate foobar entries hidden.
 - **Q key**: Adds the album or track to the end of the up-next list.
 
-### Fixed
+#### Fixed
 - **Cover memory**: Covers decode straight to their on-screen size, and the cache counts Retina pixels, so it really stays within its 96 MB budget (it could reach ~4x its old 64 MB).
 - **Missing year**: Albums without a date tag show no year instead of "?".
 - **Streamed covers**: A failed `bandcamp://` cover is retried after 60 s; grids that share a cover load all redraw when it arrives.
@@ -31,9 +38,9 @@
 - **Arrow keys**: Select the first album when nothing is selected instead of jumping to the bottom.
 - **Selection on rebuild**: Play-count/rating updates keep the selected and expanded album.
 
-## [1.0.0] - 2026-03-20
+### [1.0.0] - 2026-03-20
 
-### Added
+#### Added
 - Album grid view with cover art thumbnails
 - Search/filter with foobar2000 library search syntax
 - In-place track list expansion on album click

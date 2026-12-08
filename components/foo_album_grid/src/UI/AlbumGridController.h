@@ -5,14 +5,14 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface AlbumViewVancedController : NSViewController
+@interface AlbumGridController : NSViewController
 
 - (void)handleLibraryItemsAdded;
 - (void)handleLibraryItemsRemoved;
 - (void)handleLibraryItemsModified;
 
 /// Show only albums by (and appearing-on for) this artist; nil restores everything.
-/// Hides the search field while set. Called by the ShellVanced panel.
+/// Hides the search field while set. Called by the Library Shell panel.
 - (void)setArtistFilter:(nullable NSString *)name;
 
 /// Same, and albums holding one of `paths` are listed too, whoever their artist is (a label's releases).

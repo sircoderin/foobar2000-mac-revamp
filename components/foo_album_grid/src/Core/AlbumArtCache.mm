@@ -28,7 +28,7 @@ static const NSTimeInterval kRetryAfterSeconds = 60.0;
         _cache.totalCostLimit = 96 * 1024 * 1024; // decoded pixel bytes (backing pixels, not points)
         _pending = [NSMutableDictionary dictionary];
         _noImageKeys = [NSMutableDictionary dictionary];
-        _loadQueue = dispatch_queue_create("com.foobar2000.albumviewvanced.albumart",
+        _loadQueue = dispatch_queue_create("foo_album_grid.albumart",
                                            DISPATCH_QUEUE_CONCURRENT);
     }
     return self;

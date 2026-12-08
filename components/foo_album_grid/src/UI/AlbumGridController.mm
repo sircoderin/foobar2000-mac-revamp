@@ -1,4 +1,4 @@
-#import "AlbumViewVancedController.h"
+#import "AlbumGridController.h"
 #import "AlbumGridView.h"
 #import "../Core/AlbumDataSource.h"
 #import "../Core/AlbumItem.h"
@@ -69,7 +69,7 @@ static const CGFloat kSearchTopMargin   = 6.0;
 static const CGFloat kSearchScrollGap   = 4.0;
 static const CGFloat kStatusBottomMargin = 4.0;
 static const CGFloat kPadding           = 8.0;
-static const char *const kWishlistByDateKey = "foo_jl_albumviewvanced.wishlist_by_date";
+static const char *const kWishlistByDateKey = "foo_album_grid.wishlist_by_date";
 
 static NSInteger countFilledStars(NSString *string) {
     NSInteger count = 0;
@@ -120,10 +120,10 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
     return NO;
 }
 
-@interface AlbumViewVancedController () <NSSearchFieldDelegate, AlbumDataSourceDelegate, AlbumGridViewDelegate>
+@interface AlbumGridController () <NSSearchFieldDelegate, AlbumDataSourceDelegate, AlbumGridViewDelegate>
 @end
 
-@implementation AlbumViewVancedController {
+@implementation AlbumGridController {
     AVVContainerView   *_containerView;
     NSSearchField      *_searchField;
     NSPopUpButton      *_sortButton;      // wishlist page only
@@ -159,7 +159,7 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
 
 - (void)loadView {
     _containerView = [[AVVContainerView alloc] initWithFrame:NSMakeRect(0, 0, 400, 500)];
-    __weak AlbumViewVancedController *weakSelf = self;
+    __weak AlbumGridController *weakSelf = self;
     _containerView.keyEquivalentHandler = ^BOOL(NSEvent *event) {
         return [weakSelf handleFocusSearchKeyEquivalent:event];
     };
@@ -530,9 +530,9 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
         _gridView.openAlbumHandler = nil;
         return;
     }
-    __weak AlbumViewVancedController *weakSelf = self;
+    __weak AlbumGridController *weakSelf = self;
     _gridView.openAlbumHandler = ^(AlbumItem *album) {
-        AlbumViewVancedController *strongSelf = weakSelf;
+        AlbumGridController *strongSelf = weakSelf;
         if (!strongSelf || !strongSelf->_openAlbumHandler) return;
         NSString *artist = album.artistName ?: @"";
         NSString *title = album.albumName ?: @"";
@@ -796,14 +796,14 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
 
         auto cmm = contextmenu_manager_v2::tryGet();
         if (!cmm.is_valid()) {
-            FB2K_console_formatter() << "[AlbumViewVanced] Rating command unavailable: context menu v2 is not available";
+            FB2K_console_formatter() << "[Album Grid] Rating command unavailable: context menu v2 is not available";
             return;
         }
 
         cmm->init_context_ex(handles, contextmenu_manager::flag_view_full, contextmenu_item::caller_active_playlist_selection);
         menu_tree_item::ptr root = cmm->build_menu();
         if (!root.is_valid()) {
-            FB2K_console_formatter() << "[AlbumViewVanced] Rating command unavailable: context menu root is empty";
+            FB2K_console_formatter() << "[Album Grid] Rating command unavailable: context menu root is empty";
             return;
         }
 
@@ -815,9 +815,9 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
             return;
         }
 
-        FB2K_console_formatter() << "[AlbumViewVanced] No native rating command matched requested rating " << (long)rating;
+        FB2K_console_formatter() << "[Album Grid] No native rating command matched requested rating " << (long)rating;
     } @catch (NSException *exception) {
-        FB2K_console_formatter() << "[AlbumViewVanced] Rating command error: " << [[exception description] UTF8String];
+        FB2K_console_formatter() << "[Album Grid] Rating command error: " << [[exception description] UTF8String];
     }
 }
 
@@ -830,7 +830,7 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
         if (startIndex >= items.get_count()) startIndex = 0;
         upnext::fb::playNow(items, startIndex, label.length > 0 ? label.UTF8String : "");
     } catch (...) {
-        FB2K_console_formatter() << "[AlbumViewVanced] Error starting playback";
+        FB2K_console_formatter() << "[Album Grid] Error starting playback";
     }
 }
 
@@ -841,7 +841,7 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
         if (![self handlesFromPaths:paths into:items]) return;
         upnext::fb::playNext(items);
     } catch (...) {
-        FB2K_console_formatter() << "[AlbumViewVanced] Error adding tracks to play next";
+        FB2K_console_formatter() << "[Album Grid] Error adding tracks to play next";
     }
 }
 
@@ -852,7 +852,7 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
         if (![self handlesFromPaths:paths into:items]) return;
         upnext::fb::addToQueue(items);
     } catch (...) {
-        FB2K_console_formatter() << "[AlbumViewVanced] Error adding tracks to queue";
+        FB2K_console_formatter() << "[Album Grid] Error adding tracks to queue";
     }
 }
 
@@ -944,7 +944,7 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
                 : [NSString stringWithFormat:@"Playlist %lu", (unsigned long)(i + 1)];
 
             if ([title isEqualToString:@"Now Playing"] ||
-                [title isEqualToString:@"Now Playing (AlbumViewVanced)"]) {
+                [title isEqualToString:@"Now Playing (Album Grid)"]) {
                 continue;
             }
 
@@ -988,7 +988,7 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
         [menu popUpMenuPositioningItem:nil atLocation:screenPoint inView:nil];
 
     } @catch (NSException *exception) {
-        FB2K_console_formatter() << "[AlbumViewVanced] Context menu error: "
+        FB2K_console_formatter() << "[Album Grid] Context menu error: "
             << [[exception description] UTF8String];
     }
 }
@@ -1035,7 +1035,7 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
         try {
             _contextMenuManager->execute_by_id((unsigned)sender.tag);
         } catch (...) {
-            FB2K_console_formatter() << "[AlbumViewVanced] Context menu execution error";
+            FB2K_console_formatter() << "[Album Grid] Context menu execution error";
         }
     }
 }
@@ -1104,7 +1104,7 @@ static BOOL executeRatingCommand(menu_tree_item::ptr item, NSInteger rating, NSS
         t_size baseIndex = plMgr->playlist_get_item_count(playlistIndex);
         plMgr->playlist_insert_items(playlistIndex, baseIndex, items, pfc::bit_array_false());
     } catch (...) {
-        FB2K_console_formatter() << "[AlbumViewVanced] Error adding tracks to playlist";
+        FB2K_console_formatter() << "[Album Grid] Error adding tracks to playlist";
     }
 }
 

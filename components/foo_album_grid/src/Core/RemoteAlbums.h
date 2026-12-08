@@ -2,7 +2,7 @@
 
 //
 //  RemoteAlbums.h
-//  foo_jl_albumviewvanced_mac
+//  foo_album_grid
 //
 //  Plain functions that turn the dictionaries of shared/jl_remote_albums_api.h into
 //  AlbumItems and merge them into library albums. Foundation only (no foobar2000 SDK),

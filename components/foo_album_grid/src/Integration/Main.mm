@@ -2,11 +2,11 @@
 #include "../../../../shared/common_about.h"
 #include "../../../../shared/version.h"
 
-#import "../UI/AlbumViewVancedController.h"
-#import "AlbumViewVancedCallbacks.h"
+#import "../UI/AlbumGridController.h"
+#import "AlbumGridCallbacks.h"
 
 COMPONENT_ABOUT(
-    "AlbumViewVanced",
+    "Album Grid",
     ALBUM_GRID_VERSION,
     "Album grid library browser for foobar2000 macOS\n\n"
     "Features:\n"
@@ -19,52 +19,51 @@ COMPONENT_ABOUT(
     "- Dark mode support"
 );
 
-VALIDATE_COMPONENT_FILENAME("foo_jl_albumviewvanced.component");
+VALIDATE_COMPONENT_FILENAME("foo_album_grid.component");
 
 namespace {
     // {B4E8F3A2-9C5D-4E6B-AF7E-2D3C4B5A6E7F}
-    static const GUID g_guid_albumviewvanced = {
+    static const GUID g_guid_album_grid = {
         0xB4E8F3A2, 0x9C5D, 0x4E6B,
         {0xAF, 0x7E, 0x2D, 0x3C, 0x4B, 0x5A, 0x6E, 0x7F}
     };
 
-    class albumviewvanced_ui_element : public ui_element_mac {
+    class album_grid_ui_element : public ui_element_mac {
     public:
         service_ptr instantiate(service_ptr arg) override {
             @autoreleasepool {
-                AlbumViewVancedController* controller = [[AlbumViewVancedController alloc] init];
-                AlbumViewVancedCallbackManager::instance().registerController(controller);
+                AlbumGridController* controller = [[AlbumGridController alloc] init];
+                AlbumGridCallbackManager::instance().registerController(controller);
                 return fb2k::wrapNSObject(controller);
             }
         }
 
         bool match_name(const char* name) override {
-            return strcmp(name, "AlbumViewVanced") == 0 ||
-                   strcmp(name, "albumviewvanced") == 0 ||
-                   strcmp(name, "album_view_vanced") == 0;
+            return strcmp(name, "Album Grid") == 0 ||
+                   strcmp(name, "album_grid") == 0;
         }
 
         fb2k::stringRef get_name() override {
-            return fb2k::makeString("AlbumViewVanced");
+            return fb2k::makeString("Album Grid");
         }
 
         GUID get_guid() override {
-            return g_guid_albumviewvanced;
+            return g_guid_album_grid;
         }
     };
 
-    FB2K_SERVICE_FACTORY(albumviewvanced_ui_element);
+    FB2K_SERVICE_FACTORY(album_grid_ui_element);
 }
 
-class albumviewvanced_init : public initquit {
+class album_grid_init : public initquit {
 public:
     void on_init() override {
-        console::info("[AlbumViewVanced] Component initialized");
+        console::info("[Album Grid] Component initialized");
     }
 
     void on_quit() override {
-        console::info("[AlbumViewVanced] Component shutting down");
+        console::info("[Album Grid] Component shutting down");
     }
 };
 
-FB2K_SERVICE_FACTORY(albumviewvanced_init);
+FB2K_SERVICE_FACTORY(album_grid_init);

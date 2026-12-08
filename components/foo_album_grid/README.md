@@ -1,4 +1,4 @@
-# foo_jl_albumviewvanced
+# foo_album_grid
 
 > Part of [foobar2000 macOS Components Suite](../../README.md)
 
@@ -6,23 +6,22 @@ Album-first library browser with cover thumbnails and quick queue/play actions.
 
 ## Usage
 
-Add **AlbumViewVanced** to your layout (Layout Editor).
+Add **Album Grid** to your layout (Layout Editor).
 
 Accepted layout names:
-- `AlbumViewVanced` (recommended)
-- `albumviewvanced`
-- `album_view_vanced`
+- `Album Grid` (recommended)
+- `album_grid`
 
 ## Shortcuts & Interactions
 
-- **Enter** — plays the selected album/track via the AlbumViewVanced temp playlist
+- **Enter** — plays the selected album/track via the Album Grid temp playlist
 - **Q** — add selected album/track to playback queue
 - **Space** — play/pause
 - **Esc** — collapse expanded album
 - **Arrow keys** — navigate albums/tracks
 - **Double-click** — same action as Enter
 - **Right-click** — open context menu
-- **Drag** album/track — drop into SimPlaylist, Queue Manager, PlayVanced, or Finder
+- **Drag** album/track — drop into SimPlaylist, Queue Manager, Player Bar, or Finder
 
 ## Important Behavior
 

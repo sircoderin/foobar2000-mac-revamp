@@ -1,6 +1,6 @@
 //
 //  TestHarness.h
-//  foo_jl_albumviewvanced_mac
+//  foo_album_grid
 //
 //  Check macros, counters and pass/fail epilogue for the standalone Core
 //  unit tests (same shape as SimPlaylist's harness). Plain C++.

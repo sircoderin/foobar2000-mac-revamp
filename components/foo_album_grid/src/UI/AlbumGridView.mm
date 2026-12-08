@@ -4,7 +4,7 @@
 #import "../fb2k_sdk.h"
 #import "../../../../shared/UIStyles.h"
 
-NSPasteboardType const AlbumViewVancedPasteboardType = @"com.foobar2000.albumviewvanced.albums";
+NSPasteboardType const AlbumGridPasteboardType = @"com.foobar2000.album-grid.albums";
 
 static const CGFloat kCellPadding      = 12.0;
 static const CGFloat kContentInsetLeft  = 10.0;
@@ -1196,7 +1196,7 @@ typedef struct {
     }
 
     if (ch == ' ' && _openAlbumHandler) {
-        [super keyDown:event];   // PlayVanced owns Space in the shell
+        [super keyDown:event];   // Player Bar owns Space in the shell
         return;
     }
     if (ch == ' ') {
