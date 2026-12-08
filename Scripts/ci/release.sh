@@ -286,11 +286,11 @@ RELEASES="$(gh release list --limit 1000 --json tagName,isDraft --jq '.[] | "\(.
 while read -r t is_draft; do
   [ -n "$t" ] || continue
   if [ "$is_draft" = true ]; then
-    target="$(gh release view "$t" --json targetCommitish --jq .targetCommitish)" \
+    target="$(gh release view "$t" --json targetCommitish --jq .targetCommitish </dev/null)" \
       || die "'gh release view $t' failed; refusing to continue"
     if [ "$target" = "$HEAD_SHA" ]; then
       echo "Deleting draft release $t left at HEAD by an earlier run."
-      gh release delete "$t" --yes
+      gh release delete "$t" --yes </dev/null
       continue
     fi
   fi

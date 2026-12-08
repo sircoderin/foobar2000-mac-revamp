@@ -16,6 +16,7 @@ set -euo pipefail
 
 PROJECTM_VERSION="4.1.8"
 PROJECTM_TARBALL="libprojectM-${PROJECTM_VERSION}.tar.gz"
+PROJECTM_SHA256="f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e"
 PROJECTM_URL="https://github.com/projectM-visualizer/projectm/releases/download/v${PROJECTM_VERSION}/${PROJECTM_TARBALL}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -55,6 +56,16 @@ if [ ! -f "$THIRD_PARTY/$PROJECTM_TARBALL" ]; then
     echo "==> Downloading $PROJECTM_URL"
     curl -fL --retry 2 -o "$THIRD_PARTY/$PROJECTM_TARBALL.part" "$PROJECTM_URL"
     mv "$THIRD_PARTY/$PROJECTM_TARBALL.part" "$THIRD_PARTY/$PROJECTM_TARBALL"
+fi
+
+# Verify the tarball (fresh download or cached) before unpacking it.
+ACTUAL_SHA256="$(shasum -a 256 "$THIRD_PARTY/$PROJECTM_TARBALL" | cut -d' ' -f1)"
+if [ "$ACTUAL_SHA256" != "$PROJECTM_SHA256" ]; then
+    echo "ERROR: $PROJECTM_TARBALL does not match the pinned SHA-256." >&2
+    echo "  expected: $PROJECTM_SHA256" >&2
+    echo "  actual:   $ACTUAL_SHA256" >&2
+    echo "  Delete $THIRD_PARTY/$PROJECTM_TARBALL and run again; if it still fails, do not use this download." >&2
+    exit 1
 fi
 
 # Always unpack fresh so the patches apply to pristine sources.

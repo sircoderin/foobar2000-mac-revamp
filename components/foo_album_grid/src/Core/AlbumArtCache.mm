@@ -4,7 +4,7 @@
 
 static const NSTimeInterval kRetryAfterSeconds = 60.0;
 
-@implementation AlbumArtCache {
+@implementation AGAlbumArtCache {
     NSCache<NSString *, NSImage *> *_cache;
     NSMutableDictionary<NSString *, NSMapTable<id, AlbumArtCompletion> *> *_pending;   // key -> one completion per owner (weak)
     NSMutableDictionary<NSString *, NSNumber *> *_noImageKeys;   // key -> uptime (s) of the failed load
@@ -12,10 +12,10 @@ static const NSTimeInterval kRetryAfterSeconds = 60.0;
 }
 
 + (instancetype)sharedCache {
-    static AlbumArtCache *shared;
+    static AGAlbumArtCache *shared;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        shared = [[AlbumArtCache alloc] init];
+        shared = [[AGAlbumArtCache alloc] init];
     });
     return shared;
 }

@@ -6,7 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 typedef void (^AlbumArtCompletion)(NSImage * _Nullable image);
 
-@interface AlbumArtCache : NSObject
+@interface AGAlbumArtCache : NSObject
 
 + (instancetype)sharedCache;
 

@@ -31,7 +31,7 @@ namespace {
 
         bool get_description(t_uint32 p_index, pfc::string_base &p_out) override {
             if (p_index != 0) return false;
-            p_out = "Opens or closes the MilkDrop Visualizer visualizer window.";
+            p_out = "Opens or closes the MilkDrop Visualizer window.";
             return true;
         }
 

@@ -478,7 +478,7 @@ static const CGFloat kTrackHeaderHeight = 28.0;
     CGFloat ch = cellTotalHeight(cw);
 
     if (!_placeholderImage || fabs(_placeholderImage.size.width - thumbSize) > 1.0) {
-        _placeholderImage = [AlbumArtCache placeholderImageOfSize:thumbSize];
+        _placeholderImage = [AGAlbumArtCache placeholderImageOfSize:thumbSize];
     }
 
     BOOL dark = fb2k_ui::isDarkMode();
@@ -543,7 +543,7 @@ static const CGFloat kTrackHeaderHeight = 28.0;
             // Cover art
             NSRect artRect = NSMakeRect(x, y, thumbSize, thumbSize);
             __weak AlbumGridView *weakSelf = self;   // the cache must not keep the grid alive
-            NSImage *art = [[AlbumArtCache sharedCache] imageForPath:album.artPath
+            NSImage *art = [[AGAlbumArtCache sharedCache] imageForPath:album.artPath
                                                                 size:thumbSize
                                                                owner:self
                                                           completion:^(NSImage *img) {
@@ -1387,12 +1387,12 @@ typedef struct {
     NSDraggingItem *dragItem = [[NSDraggingItem alloc] initWithPasteboardWriter:pbItem];
 
     // Drag image: use the album art thumbnail
-    NSImage *dragImage = [[AlbumArtCache sharedCache] imageForPath:album.artPath
+    NSImage *dragImage = [[AGAlbumArtCache sharedCache] imageForPath:album.artPath
                                                               size:_thumbnailSize
                                                              owner:self
                                                         completion:nil]
                          ?: _placeholderImage
-                         ?: [AlbumArtCache placeholderImageOfSize:60];
+                         ?: [AGAlbumArtCache placeholderImageOfSize:60];
 
     NSSize imgSize = NSMakeSize(60, 60);
     NSRect imgRect = NSMakeRect(point.x - 30, point.y - 30, imgSize.width, imgSize.height);
