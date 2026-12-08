@@ -1,6 +1,6 @@
 # Player Bar: resume after restart
 
-Code: `extensions/foo_player_bar/src/Integration/PVResume.mm` (SDK glue). The planner and codec are pure C++ in `shared/UpNextCore.h` ("Resume after restart"), with tests in `shared/Tests/UpNextCoreTests.cpp`.
+Code: `components/foo_player_bar/src/Integration/PVResume.mm` (SDK glue). The planner and codec are pure C++ in `shared/UpNextCore.h` ("Resume after restart"), with tests in `shared/Tests/UpNextCoreTests.cpp`.
 
 ## Saved state
 - Config key `foo_player_bar.resume_state`: one string, written in one `fb2k::configStore` call.
