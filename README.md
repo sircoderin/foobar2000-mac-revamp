@@ -43,7 +43,7 @@ See [docs/library-shell.md](docs/library-shell.md) for the pages and shortcuts.
 
 ## Optional setup
 
-- **Artist photos**: Library Shell sends artist names (never track or album titles) to SoundCloud and Deezer to fetch artist photos; this happens by default. Spotify is off unless you enable it below. See the privacy notes in [docs/library-shell.md](docs/library-shell.md).
+- **Artist photos**: Library Shell sends artist names (never track or album titles) to SoundCloud and Deezer to fetch artist photos; this happens by default. Spotify artist search is off unless you enable it below. See the privacy notes in [docs/library-shell.md](docs/library-shell.md).
 - **Resume after restart**: Player Bar restores your playing track, position and queue; it steps aside while Queue Manager is installed.
 - **Bandcamp**: sign in under Preferences, Tools, Bandcamp.
 - **Spotify artist search** (extra artist photos): add your Spotify API keys under Preferences, Display, Library Shell, and tick "Also use Spotify search".

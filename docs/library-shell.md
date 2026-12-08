@@ -59,7 +59,7 @@ The **Albums** item is pinned above the scrolling library list. 🔍 in the "You
 
 ### Shortcut hints
 
-Holding ⌘ alone for 0.5 s shows the shortcut at the right of the pinned sidebar rows (⌘1 on Albums, ⌘2 on Bandcamp, which exists only with the Bandcamp component), fading in over 0.12 s (instantly with Reduce Motion). A hint is left out when it would not fit beside the row's name. Any key, click, menu, or the window losing focus hides it until ⌘ is released. The watcher is `shared/ShortcutHints.h` (pure timing in `shared/ShortcutHintCore.h`, tested in Player Bar's `Tests/ShortcutHintCoreTests.cpp`); the Player Bar bar uses the same code. The "+" and search buttons of the Your Library header have no free space for a label and keep their tooltips.
+Holding ⌘ alone for 0.5 s shows the shortcut at the right of the pinned sidebar rows (⌘1 on Albums, ⌘2 on Bandcamp, which exists only with the Bandcamp component), fading in over 0.12 s (instantly with Reduce Motion). A hint is left out when it would not fit beside the row's name. Any key, click, menu, or the window losing focus hides it until ⌘ is released. The watcher is `shared/ShortcutHints.h` (pure timing in `shared/ShortcutHintCore.h`, tested in Player Bar's `Tests/ShortcutHintCoreTests.cpp`); Player Bar uses the same code. The "+" and search buttons of the Your Library header have no free space for a label and keep their tooltips.
 
 ## Recommended layout
 
