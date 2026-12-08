@@ -5,6 +5,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/../migrate_from_fork.sh"
 
 T="$(mktemp -d)"
+mkdir -p "$T/home"
+export HOME="$T/home"
 trap 'rm -rf "$T"' EXIT
 export FB2K_PROFILE="$T/profile"
 export APP_SUPPORT="$T/q'uote dir/Application Support"
@@ -31,6 +33,7 @@ INSERT INTO configStrings VALUES('foo_jl_bandcamp.wishlist_profile','x');
 INSERT INTO configInts VALUES('foo_player_bar.spectrum_opacity',7);
 INSERT INTO configInts VALUES('foo_jl_playvanced.spectrum_opacity',3);
 INSERT INTO configStrings VALUES('foo_jl_playvanced.shell_dir','$APP_Q/foo_jl_shellvanced/f.txt');
+INSERT INTO configStrings VALUES('foo_jl_milkvanced.preset_folder','$FB2K_PROFILE/milkvanced-presets');
 INSERT INTO configStrings VALUES('foo_jl_queue_manager.saved_paths','q1');
 SQL
 printf 'splitter horizontal\n  ShellVanced\n playvanced\n  milkvanced opacity=50\n' > "$FB2K_PROFILE/UI-Layout.txt"
@@ -106,6 +109,9 @@ folders_copied() {
 cross_prefix_path_rewritten() {
   [ "$(q "SELECT value FROM configStrings WHERE name='foo_player_bar.shell_dir'")" = "$APP_SUPPORT/foo_library_shell/f.txt" ]
 }
+exact_folder_value_rewritten() {
+  [ "$(q "SELECT value FROM configStrings WHERE name='foo_vis_milkdrop.preset_folder'")" = "$FB2K_PROFILE/milkdrop-presets" ]
+}
 old_data_untouched() {
   local rows; rows="$(sqlite3 "$DB" "SELECT 'a',name,value FROM configInts WHERE name LIKE 'foo_jl_%' UNION ALL SELECT 's',name,value FROM configStrings WHERE name LIKE 'foo_jl_%' ORDER BY 1,2")"
   # every original old row must still be present
@@ -134,7 +140,7 @@ rerun_keeps_newer_values() {
 
 for f in settings_copied existing_new_key_kept preset_path_rewritten queue_manager_untouched \
   layout_names_rewritten_keep_indent_and_params folders_copied old_data_untouched backups_made \
-  cross_prefix_path_rewritten old_components_moved rerun_keeps_newer_values; do
+  cross_prefix_path_rewritten exact_folder_value_rewritten old_components_moved rerun_keeps_newer_values; do
   check "$f" "$f"
 done
 

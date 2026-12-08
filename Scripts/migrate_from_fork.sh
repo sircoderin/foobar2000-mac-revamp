@@ -37,6 +37,7 @@ SUMMARY=""
 KEYCHAIN_FAILURES=""
 BACKUPS=()        # "original|backup" pairs
 COPIED_OLD=()     # old paths that were copied (for the cleanup command)
+INSTALLED=()      # new component names whose install.sh was started
 MOVED_COMPS=()    # old component names moved aside
 FORK_DEST=""      # set only when the folder was created
 STARTED=0         # set once the first change is about to happen
@@ -76,6 +77,11 @@ make_backups() {
   fi
 }
 
+# args (already SQL-escaped): old new where-condition. Rewrites exact values and "<old>/..." prefixes.
+folder_rewrite_sql() {
+  echo "UPDATE configStrings SET value=CASE WHEN value='$1' THEN '$2' ELSE replace(value,'$1/','$2/') END WHERE $3;"
+}
+
 migrate_settings() {
   local sql="" p o n t len
   for p in $PAIRS; do
@@ -94,10 +100,10 @@ migrate_settings() {
   done
   for p in $PAIRS; do
     o="${p%%:*}"; n="${p##*:}"
-    sql="$sql UPDATE configStrings SET value=replace(value,'$app/$o/','$app/$n/') WHERE $cond;"
-    sql="$sql UPDATE configStrings SET value=replace(value,'$cac/$o/','$cac/$n/') WHERE $cond;"
+    sql="$sql $(folder_rewrite_sql "$app/$o" "$app/$n" "$cond")"
+    sql="$sql $(folder_rewrite_sql "$cac/$o" "$cac/$n" "$cond")"
   done
-  sql="$sql UPDATE configStrings SET value=replace(value,'$prof/milkvanced-presets/','$prof/milkdrop-presets/') WHERE $cond;"
+  sql="$sql $(folder_rewrite_sql "$prof/milkvanced-presets" "$prof/milkdrop-presets" "$cond")"
   sqlite3 "$DB" "BEGIN; $sql COMMIT;"
   note "settings: copied old-prefix rows to new prefixes (existing new rows kept)"
 }
@@ -194,11 +200,19 @@ migrate_components() {
   if [ "$SKIP_INSTALL" -eq 0 ]; then
     for p in $PAIRS; do
       n="${p##*:}"
+      INSTALLED+=("$n")
       "$REPO_ROOT/components/$n/Scripts/install.sh"
     done
     note "components: installed new components"
   else
     note "components: install skipped (--skip-install)"
+  fi
+}
+
+print_keychain_failures() {
+  if [ -n "$KEYCHAIN_FAILURES" ]; then
+    echo
+    echo "Keychain items not copied, re-enter in Preferences:$KEYCHAIN_FAILURES"
   fi
 }
 
@@ -213,7 +227,14 @@ print_recovery() { # undo commands for what has changed so far
       printf '  mv %q %q\n' "$FORK_DEST/$o" "$FB2K_PROFILE/user-components/$o"
     done
   fi
-  echo "Undo (restore settings and layout):"
+  if [ "${#INSTALLED[@]}" -gt 0 ]; then
+    echo "Undo (remove the new components, so old and new never load together):"
+    for o in "${INSTALLED[@]}"; do
+      printf '  rm -rf %q\n' "$FB2K_PROFILE/user-components/$o"
+    done
+  fi
+  echo "Undo (restore settings and layout). Valid only right after this run, before foobar2000 is started again:"
+  echo "  (If this was a re-run, earlier *.pre-rename-* backups from previous runs also exist next to these.)"
   for b in ${BACKUPS[@]+"${BACKUPS[@]}"}; do
     printf '  cp -p %q %q\n' "${b#*|}" "${b%%|*}"
   done
@@ -225,6 +246,7 @@ on_exit() {
     echo >&2
     echo "MIGRATION FAILED (exit $rc) part-way. Done so far:" >&2
     echo "$SUMMARY" >&2
+    print_keychain_failures >&2
     print_recovery >&2
   fi
 }
@@ -233,10 +255,7 @@ trap on_exit EXIT
 print_summary() {
   echo "Migration complete."
   echo "$SUMMARY"
-  if [ -n "$KEYCHAIN_FAILURES" ]; then
-    echo
-    echo "Keychain items not copied, re-enter in Preferences:$KEYCHAIN_FAILURES"
-  fi
+  print_keychain_failures
   echo
   print_recovery
   echo
