@@ -1,6 +1,6 @@
 //
 //  SVCoverMosaic.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVCoverMosaic.h"
@@ -188,7 +188,7 @@ private:
         _mosaicQueue = [[NSOperationQueue alloc] init];
         _mosaicQueue.maxConcurrentOperationCount = 2;
         _mosaicQueue.qualityOfService = NSQualityOfServiceUserInitiated;
-        _mosaicQueue.name = @"shellvanced.mosaics";
+        _mosaicQueue.name = @"foo_library_shell.mosaics";
     }
     return self;
 }
@@ -200,7 +200,7 @@ private:
     try {
         _observer = new SVMosaicPlaylistObserver(self);
     } catch (...) {
-        console::info("[ShellVanced] failed to register the cover playlist callback");
+        console::info("[Library Shell] failed to register the cover playlist callback");
     }
 }
 

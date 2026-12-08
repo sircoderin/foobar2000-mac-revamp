@@ -1,6 +1,6 @@
 //
 //  SVSpotifyClient.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVSpotifyClient.h"
@@ -27,7 +27,7 @@ static NSURL *BudgetFileURL(void) { return CacheFileURL(@"spotify-budget.json");
 static NSURL *CacheFileURL(NSString *file) {
     NSURL *caches = [[NSFileManager defaultManager] URLsForDirectory:NSCachesDirectory
                                                            inDomains:NSUserDomainMask].firstObject;
-    NSURL *dir = [[caches URLByAppendingPathComponent:@"foo_jl_shellvanced" isDirectory:YES]
+    NSURL *dir = [[caches URLByAppendingPathComponent:@"foo_library_shell" isDirectory:YES]
                      URLByAppendingPathComponent:@"artists" isDirectory:YES];
     [[NSFileManager defaultManager] createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
     return [dir URLByAppendingPathComponent:file];
@@ -74,7 +74,7 @@ static std::string Str(id v) {
         config.HTTPAdditionalHeaders = @{@"User-Agent": @"foobar2000-component"};
         _session = [NSURLSession sessionWithConfiguration:config];
         _cdnSession = [NSURLSession sessionWithConfiguration:config];
-        _queue = dispatch_queue_create("foo_jl_shellvanced.spotify", DISPATCH_QUEUE_SERIAL);
+        _queue = dispatch_queue_create("foo_library_shell.spotify", DISPATCH_QUEUE_SERIAL);
         _jobLock = [[NSObject alloc] init];
         _jobs = [NSMutableArray array];
         _stateLock = [[NSObject alloc] init];

@@ -1,6 +1,6 @@
 //
 //  SVSoundCloudClient.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  SDK-free SoundCloud api-v2 client using the public web client_id (harvested from soundcloud.com's
 //  JavaScript bundles, the same approach as Soundklaut). Objective-C++ header: import from .mm only.

@@ -120,7 +120,7 @@ void SVPlaylistCallbacksRetain(void) {
         try {
             g_observer = new SVPlaylistObserver();
         } catch (...) {
-            console::info("[ShellVanced] failed to register playlist callback");
+            console::info("[Library Shell] failed to register playlist callback");
         }
     }
 }

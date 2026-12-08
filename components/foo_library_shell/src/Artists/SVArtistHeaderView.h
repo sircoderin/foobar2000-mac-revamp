@@ -1,6 +1,6 @@
 //
 //  SVArtistHeaderView.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Artist page header: 128 pt round photo, name, "N albums · M tracks" (plus the wishlist count),
 //  Play and Shuffle buttons (hidden for a name with no music in the library).

@@ -1,6 +1,6 @@
 //
 //  SVPlaylistPageMenu.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Context-menu helpers for the playlist page: foobar2000's own context menu
 //  as an NSMenu ("More"), the "Add to Playlist" targets and the unique

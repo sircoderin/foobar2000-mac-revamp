@@ -1,6 +1,6 @@
 //
 //  SVSpotifyClient.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Optional Spotify artist-photo source (client-credentials flow). Objective-C++ header: import
 //  from .mm only. Only artist names and Spotify ids ever leave the machine.

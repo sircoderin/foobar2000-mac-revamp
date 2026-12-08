@@ -1,6 +1,6 @@
 //
 //  SVRateLimiter.h
-//  foo_jl_shellvanced_mac (copied from shared/RateLimiter, renamed to keep ObjC class names unique)
+//  foo_library_shell (copied from shared/RateLimiter, renamed to keep ObjC class names unique)
 //
 //  Generic token bucket rate limiter for API calls
 //  Thread-safe implementation supporting configurable rate and burst capacity

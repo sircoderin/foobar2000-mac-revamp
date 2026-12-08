@@ -1,6 +1,6 @@
 //
 //  SVBrandLinkButton.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Small SoundCloud / Bandcamp glyph button for artist and album page headers. Draws the brand
 //  glyph as a vector in its brand colour (no bundle image), shows a soft hover pill, and opens its

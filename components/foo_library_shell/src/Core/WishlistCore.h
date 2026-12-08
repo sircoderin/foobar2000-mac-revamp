@@ -1,6 +1,6 @@
 //
 //  WishlistCore.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Pure rules for the Bandcamp wishlist in the shell: which artist or label names the wishlist
 //  knows, the label shown next to an album's artist, and the artist page subtitle.

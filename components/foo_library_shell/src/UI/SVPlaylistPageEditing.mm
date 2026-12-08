@@ -1,6 +1,6 @@
 //
 //  SVPlaylistPageEditing.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Playlist page editing: remove, drag reorder, drop in, drag out, undo / redo.
 //  Every mutation re-resolves the playlist by name, re-checks the picked tracks
@@ -16,7 +16,7 @@
 
 namespace {
 
-// {sourcePlaylist, indices, paths} rows payload (SimPlaylist / AlbumViewVanced / this page),
+// {sourcePlaylist, indices, paths} rows payload (SimPlaylist / Album Grid / this page),
 // shape-checked like the sidebar's reader. nil when absent or malformed.
 NSDictionary *SVPlaylistReadRowsPayload(NSPasteboard *pb) {
     if (![pb.types containsObject:SVPlaylistRowsPasteboardType]) return nil;
@@ -57,7 +57,7 @@ public:
         if (items.get_count() == 0 || SVPlaylistPageIsShutDown()) return;
         const t_size idx = SVFindPlaylistExact(m_target, m_hint);
         if (idx == pfc_infinite) {
-            FB2K_console_formatter() << "[ShellVanced] drop target playlist no longer exists: " << m_target.c_str();
+            FB2K_console_formatter() << "[Library Shell] drop target playlist no longer exists: " << m_target.c_str();
             return;
         }
         if (!SVPlaylistEditAllowed(idx, playlist_lock::filter_add)) return;
@@ -147,7 +147,7 @@ public:
         const t_size left = count - items.size();
         if (left > 0) [self selectItemsAfterReload:std::min(items.front(), left - 1) count:1];   // the row that moved up
     } catch (...) {
-        console::info("[ShellVanced] remove playlist tracks failed");
+        console::info("[Library Shell] remove playlist tracks failed");
     }
 }
 
@@ -166,7 +166,7 @@ public:
         if (found == pfc_infinite) { NSBeep(); return; }
         [self playItem:found];
     } catch (...) {
-        console::info("[ShellVanced] play playlist failed");
+        console::info("[Library Shell] play playlist failed");
     }
 }
 
@@ -180,7 +180,7 @@ public:
     metadb_handle_ptr live;
     for (size_t k = 0; k < _dragItems.size(); k++) {
         if (_dragItems[k] >= count || !pm->playlist_get_item_handle(live, idx, _dragItems[k]) || live != _dragHandles[k]) {
-            console::info("[ShellVanced] playlist changed during the drag; move cancelled");
+            console::info("[Library Shell] playlist changed during the drag; move cancelled");
             return NO;
         }
     }
@@ -251,7 +251,7 @@ public:
                              : (pm->playlist_is_undo_available(idx) && pm->playlist_undo_restore(idx));
         if (!ok) NSBeep();
     } catch (...) {
-        console::info("[ShellVanced] playlist undo failed");
+        console::info("[Library Shell] playlist undo failed");
     }
 }
 
@@ -401,7 +401,7 @@ public:
         notify->start();
         return YES;
     } catch (...) {
-        console::info("[ShellVanced] playlist drop failed");
+        console::info("[Library Shell] playlist drop failed");
     }
     return NO;
 }

@@ -1,6 +1,6 @@
 //
 //  SVRemoteAlbums.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVRemoteAlbums.h"
@@ -30,7 +30,7 @@ BOOL SVWishlistAvailable(void) {
 BOOL SVWishlistPageAvailable(void) {
     if (!SVWishlistAvailable()) return NO;
     // Asked of the class, so no second grid is made just to find out.
-    Class grid = NSClassFromString(@"AlbumViewVancedController");
+    Class grid = NSClassFromString(@"AlbumGridController");
     return grid && [grid instancesRespondToSelector:NSSelectorFromString(@"setWishlistSource:")];
 }
 

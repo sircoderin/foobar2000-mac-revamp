@@ -1,6 +1,6 @@
 //
 //  LabelCore.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Which label a song belongs to, and which sellers are labels, judged by what the Bandcamp lists (purchases and
 //  wishlist) say about their sellers; and the sidebar's Artists and Labels lists. No SDK, no AppKit: compiled standalone by tests/ArtistIndexCoreTests.cpp.

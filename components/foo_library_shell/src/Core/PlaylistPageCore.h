@@ -1,6 +1,6 @@
 //
 //  PlaylistPageCore.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Pure logic for the Spotify-style playlist page: cover mosaic picks,
 //  duration/song labels, drag-reorder planning, row filtering and

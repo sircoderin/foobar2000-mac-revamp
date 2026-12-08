@@ -1,6 +1,6 @@
 //
 //  SVDeezerClient.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Minimal Deezer client for artist photos (adapted from the Biography
 //  component's DeezerClient). Objective-C++ header: import from .mm only.

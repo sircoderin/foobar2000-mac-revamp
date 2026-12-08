@@ -1,8 +1,8 @@
 //
 //  SVSpotifyCredentials.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
-//  Spotify Client ID / Secret in the macOS Keychain (service "foo_jl_shellvanced.spotify").
+//  Spotify Client ID / Secret in the macOS Keychain (service "foo_library_shell.spotify").
 //  Values are never logged or written anywhere else. Thread-safe; reads are cached in memory.
 //
 

@@ -1,8 +1,8 @@
 //
 //  ShellCore.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
-//  Pure navigation / sidebar decisions for ShellVanced. No SDK, no AppKit:
+//  Pure navigation / sidebar decisions for Library Shell. No SDK, no AppKit:
 //  compiled standalone by Tests/ShellCoreTests.cpp.
 //
 
@@ -106,7 +106,7 @@ private:
 };
 
 // Album identity: album artist display name + U+001F + album title (the key
-// AlbumViewVanced hands over). Empty artist is allowed.
+// Album Grid hands over). Empty artist is allowed.
 inline const char* const kAlbumKeySeparator = "\x1f";
 
 // The shell's key is artist + U+001F + title + U+001F + year (the card's year

@@ -1,6 +1,6 @@
 //
 //  SVPlaylistPageMenu.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVPlaylistPageMenu.h"
@@ -33,7 +33,7 @@
             if (contextmenu_node *root = v1->get_root()) [self addNodeChildren:root to:menu];
         }
     } catch (...) {
-        console::info("[ShellVanced] building the foobar2000 context menu failed");
+        console::info("[Library Shell] building the foobar2000 context menu failed");
     }
     [self removeDuplicates:menu];
     [self trimSeparators:menu];
@@ -136,7 +136,7 @@
     try {
         _manager->execute_by_id((unsigned)sender.tag);
     } catch (...) {
-        console::info("[ShellVanced] context menu command failed");
+        console::info("[Library Shell] context menu command failed");
     }
 }
 
@@ -192,7 +192,7 @@ bool SVPlaylistEditAllowed(t_size idx, t_uint32 filter) {
 @interface SVPlaylistRowMenu () <NSMenuDelegate>
 @end
 
-// The album as AlbumViewVanced groups it ("%album%||%date%", artist = the one album artist or
+// The album as Album Grid groups it ("%album%||%date%", artist = the one album artist or
 // "Various Artists"), with every library track of that edition. The library is scanned off the
 // main thread; a track outside the library falls back to this playlist's tracks of the album.
 void SVResolveAlbumForTrack(const metadb_handle_ptr &clicked, metadb_handle_list fallbackPool,
@@ -245,7 +245,7 @@ void SVResolveAlbumForTrack(const metadb_handle_ptr &clicked, metadb_handle_list
             }
         } catch (...) { [paths removeAllObjects]; artists.clear(); }
         if (paths.count == 0) [paths addObject:SVToNS(clicked->get_path())];
-        // AlbumViewVanced's rule: several distinct album artists -> "Various Artists".
+        // Album Grid's rule: several distinct album artists -> "Various Artists".
         const std::string artist = inLibrary && artists.size() > 1 ? std::string("Various Artists") : albumArtist;
         NSDictionary *info = @{
             @"key": SVToNS(artist + shellcore::kAlbumKeySeparator + title),
@@ -307,7 +307,7 @@ void SVShowInFinder(metadb_handle_list_cref handles) {
             if ([[NSFileManager defaultManager] fileExistsAtPath:path]) [urls addObject:[NSURL fileURLWithPath:path]];
         }
     } catch (...) {
-        console::info("[ShellVanced] show in Finder failed");
+        console::info("[Library Shell] show in Finder failed");
     }
     if (urls.count == 0) { NSBeep(); return; }
     [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:urls.array];
@@ -427,7 +427,7 @@ static NSString *SVPlaylistIndexedArtist(const metadb_handle_ptr &h, const std::
         if (next) upnext::fb::playNext(_handles);
         else upnext::fb::addToQueue(_handles);
     } catch (...) {
-        console::info("[ShellVanced] queue playlist tracks failed");
+        console::info("[Library Shell] queue playlist tracks failed");
     }
 }
 - (void)playNext:(id)sender { [self queueNext:YES]; }
@@ -444,7 +444,7 @@ static NSString *SVPlaylistIndexedArtist(const metadb_handle_ptr &h, const std::
     try {   // by name: playlists may have moved while the menu was open
         [self appendToPlaylist:SVFindPlaylistExact(SVToStd(sender.representedObject), (t_size)sender.tag)];
     } catch (...) {
-        console::info("[ShellVanced] add to playlist failed");
+        console::info("[Library Shell] add to playlist failed");
     }
 }
 
@@ -454,7 +454,7 @@ static NSString *SVPlaylistIndexedArtist(const metadb_handle_ptr &h, const std::
         // create_playlist does not change the active playlist.
         [self appendToPlaylist:playlist_manager::get()->create_playlist(name.c_str(), name.size(), pfc_infinite)];
     } catch (...) {
-        console::info("[ShellVanced] new playlist failed");
+        console::info("[Library Shell] new playlist failed");
     }
 }
 

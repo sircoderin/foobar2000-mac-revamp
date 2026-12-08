@@ -1,6 +1,6 @@
 //
 //  SVArtistLibrary.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVArtistLibrary.h"
@@ -196,7 +196,7 @@ private:
         _songArtistKeys = [NSSet set];
         _snapshot = std::make_shared<const Snapshot>();
         _snapshotObject = [[SVArtistLibrarySnapshot alloc] initWithSnapshot:_snapshot names:_names serial:0];
-        _buildQueue = dispatch_queue_create("foo_jl_shellvanced.artistindex", DISPATCH_QUEUE_SERIAL);
+        _buildQueue = dispatch_queue_create("foo_library_shell.artistindex", DISPATCH_QUEUE_SERIAL);
     }
     return self;
 }

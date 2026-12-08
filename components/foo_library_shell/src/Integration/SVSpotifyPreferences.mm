@@ -1,6 +1,6 @@
 //
 //  SVSpotifyPreferences.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVSpotifyPreferences.h"
@@ -31,7 +31,7 @@
     return [super initWithNibName:nil bundle:nil];
 }
 
-- (NSString *)preferencesTitle { return @"ShellVanced"; }
+- (NSString *)preferencesTitle { return @"Library Shell"; }
 
 - (void)loadView {
     self.view = [[SVPrefsFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 450, 350)];
@@ -41,7 +41,7 @@
 - (void)buildUI {
     CGFloat y = 10, x = JLPrefsLeftMargin, fieldX = x + JLPrefsLabelWidth;
 
-    NSTextField *title = JLCreatePreferencesTitle(@"ShellVanced");
+    NSTextField *title = JLCreatePreferencesTitle(@"Library Shell");
     title.frame = NSMakeRect(x, y, 400, 20);
     [self.view addSubview:title];
     y += 28;
@@ -222,20 +222,20 @@ static NSString *NormalizedProfileURL(NSString *raw, BOOL *valid) {
 
 namespace {
     // uuidgen: A379DE43-329E-4EF8-A358-E53592746F0D
-    static const GUID guid_shellvanced_preferences = {
+    static const GUID guid_library_shell_preferences = {
         0xa379de43, 0x329e, 0x4ef8,
         {0xa3, 0x58, 0xe5, 0x35, 0x92, 0x74, 0x6f, 0x0d}
     };
 
-    class shellvanced_preferences_page : public preferences_page {
+    class library_shell_preferences_page : public preferences_page {
     public:
         service_ptr instantiate() override {
             return fb2k::wrapNSObject([[SVSpotifyPreferences alloc] init]);
         }
-        const char* get_name() override { return "ShellVanced"; }
-        GUID get_guid() override { return guid_shellvanced_preferences; }
+        const char* get_name() override { return "Library Shell"; }
+        GUID get_guid() override { return guid_library_shell_preferences; }
         GUID get_parent_guid() override { return preferences_page::guid_display; }
     };
 
-    FB2K_SERVICE_FACTORY(shellvanced_preferences_page);
+    FB2K_SERVICE_FACTORY(library_shell_preferences_page);
 }

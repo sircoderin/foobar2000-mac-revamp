@@ -1,6 +1,6 @@
 //
 //  ShellConfig.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Persistent settings via fb2k::configStore (same pattern as the other
 //  components' ConfigHelper.h).
@@ -13,7 +13,7 @@
 
 namespace shell_config {
 
-static const char* const kPrefix = "foo_jl_shellvanced.";
+static const char* const kPrefix = "foo_library_shell.";
 
 static const char* const kSidebarWidth     = "sidebar_width";      // int, points
 static const char* const kSidebarCollapsed = "sidebar_collapsed";  // bool

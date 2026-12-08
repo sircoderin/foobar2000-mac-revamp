@@ -1,6 +1,6 @@
 //
 //  PlaylistPageCoreTests.cpp
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Unit tests for PlaylistPageCore (mosaic picks, duration/song labels,
 //  drag-reorder planning, row filtering, playing-row lookup).

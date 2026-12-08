@@ -1,6 +1,6 @@
 //
 //  SVCoverMosaic.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Album-art loading for the playlist page: 2x2 playlist mosaics and single
 //  track thumbnails. Square images, corners not rounded. Objective-C++ only

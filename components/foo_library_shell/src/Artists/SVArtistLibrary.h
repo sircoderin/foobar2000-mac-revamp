@@ -1,6 +1,6 @@
 //
 //  SVArtistLibrary.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Artist index over the foobar2000 media library. Objective-C++ header:
 //  import from .mm only. All methods are MAIN THREAD ONLY.

@@ -1,11 +1,11 @@
 //
 //  SVArtistImageProvider.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Round artist images: SoundCloud photo, Spotify photo, Deezer photo (strict matching), else the newest
 //  album's cover, else initials. Photos are fetched lazily on request and
-//  cached on disk under ~/Library/Caches/foo_jl_shellvanced/artists/. The permanent SoundCloud id map lives in
-//  ~/Library/Application Support/foo_jl_shellvanced/soundcloud-map.json.
+//  cached on disk under ~/Library/Caches/foo_library_shell/artists/. The permanent SoundCloud id map lives in
+//  ~/Library/Application Support/foo_library_shell/soundcloud-map.json.
 //
 
 #pragma once

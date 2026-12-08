@@ -1,6 +1,6 @@
 //
 //  SVNowPlayingViewController.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVNowPlayingViewController.h"
@@ -218,7 +218,7 @@ FB2K_SERVICE_FACTORY(sv_now_playing_initquit);
                 if (playback_control::get()->get_now_playing(now)) _lastTrack = now;
                 titleformat_compiler::get()->compile_safe_ex(_titleScript, kTitleScript);
             } catch (...) {
-                console::info("[ShellVanced] failed to set up the Now Playing page");
+                console::info("[Library Shell] failed to set up the Now Playing page");
             }
         }
     }

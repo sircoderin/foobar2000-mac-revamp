@@ -1,6 +1,6 @@
 //
 //  ShellPlaylists.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Small playlist_manager helpers shared by the shell and its sidebar.
 //  Playlists are tracked by name (destinations survive reordering); an index

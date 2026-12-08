@@ -1,6 +1,6 @@
 //
 //  SVArtistImageProvider.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Cache + orchestration. The photo decisions live in SVArtistPhotoResolver (SDK-free, also run by
 //  Tools/photo-check). Sources, best first:
@@ -11,7 +11,7 @@
 //    4. SoundCloud photo of a Probable profile (<h>.sc.jpg)
 //    5. Deezer cover-like picture (<h>.cl, 30 days)
 //    6. newest album's cover, else initials
-//  The per-artist SoundCloud result is kept for good in ~/Library/Application Support/foo_jl_shellvanced/
+//  The per-artist SoundCloud result is kept for good in ~/Library/Application Support/foo_library_shell/
 //  soundcloud-map.json (it is the only non-purgeable store; photos and negatives stay in Caches). A mapped
 //  artist is never searched again: a missing/old .sc.jpg or a missing banner is re-fetched through GET /users/{id}.
 //  Banners (<h>.banner.jpg) come from the same profile (Followed / Confirmed / Probable). SoundCloud misses live in
@@ -165,7 +165,7 @@ static const NSUInteger kMaxTransientEntries = 2000;
     NSMutableSet<NSString *> *_bannerAbsent;        // main thread only: keys with no banner file (until one lands)
     NSMutableArray<NSArray<NSString *> *> *_scRefreshQueue;  // main thread only: [name, key] id refreshes, run one at a time
     BOOL _scRefreshRunning;                         // main thread only
-    NSURL *_supportDir;                             // ~/Library/Application Support/foo_jl_shellvanced
+    NSURL *_supportDir;                             // ~/Library/Application Support/foo_library_shell
     NSMutableDictionary<NSString *, NSDictionary *> *_scMap;  // main thread only: key -> {id, slug, status, followers, spotifyId, checked}
     std::vector<scmatch::Profile> _follows;         // main thread only: the user's SoundCloud followings
     NSString *_followsProfile;                      // main thread only: profile URL _follows belongs to
@@ -193,7 +193,7 @@ static const NSUInteger kMaxTransientEntries = 2000;
         _transient = [NSMutableDictionary dictionary];
         _spotifyInFlight = [NSMutableSet set];
         _spotifyWaiting = [NSMutableArray array];
-        _exportQueue = dispatch_queue_create("foo_jl_shellvanced.artistimages.export", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+        _exportQueue = dispatch_queue_create("foo_library_shell.artistimages.export", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
         _scInFlight = [NSMutableSet set];
         _oembedInFlight = [NSMutableSet set];
         _bannerCache = [[NSCache alloc] init];
@@ -223,16 +223,16 @@ static const NSUInteger kMaxTransientEntries = 2000;
         _workQueue = [[NSOperationQueue alloc] init];
         _workQueue.maxConcurrentOperationCount = 3;
         _workQueue.qualityOfService = NSQualityOfServiceUtility;
-        _diskQueue = dispatch_queue_create("foo_jl_shellvanced.artistimages.disk", DISPATCH_QUEUE_SERIAL);
+        _diskQueue = dispatch_queue_create("foo_library_shell.artistimages.disk", DISPATCH_QUEUE_SERIAL);
         NSURL *caches = [[NSFileManager defaultManager] URLsForDirectory:NSCachesDirectory
                                                                inDomains:NSUserDomainMask].firstObject;
-        _cacheDir = [[caches URLByAppendingPathComponent:@"foo_jl_shellvanced" isDirectory:YES]
+        _cacheDir = [[caches URLByAppendingPathComponent:@"foo_library_shell" isDirectory:YES]
                         URLByAppendingPathComponent:@"artists" isDirectory:YES];
         [[NSFileManager defaultManager] createDirectoryAtURL:_cacheDir withIntermediateDirectories:YES
                                                   attributes:nil error:nil];
         NSURL *support = [[NSFileManager defaultManager] URLsForDirectory:NSApplicationSupportDirectory
                                                                 inDomains:NSUserDomainMask].firstObject;
-        _supportDir = [support URLByAppendingPathComponent:@"foo_jl_shellvanced" isDirectory:YES];
+        _supportDir = [support URLByAppendingPathComponent:@"foo_library_shell" isDirectory:YES];
         [[NSFileManager defaultManager] createDirectoryAtURL:_supportDir withIntermediateDirectories:YES
                                                   attributes:nil error:nil];
         [self migrateCacheIfNeeded];

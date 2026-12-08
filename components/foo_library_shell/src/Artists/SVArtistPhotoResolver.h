@@ -1,6 +1,6 @@
 //
 //  SVArtistPhotoResolver.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  SDK-free artist photo decisions (SoundCloud, Spotify and Deezer), shared by the plug-in and the
 //  Tools/photo-check command-line tool. Takes the library evidence as plain data, talks to the clients,

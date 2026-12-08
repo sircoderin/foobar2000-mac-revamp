@@ -1,6 +1,6 @@
 //
 //  SVRedirectGuard.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVRedirectGuard.h"

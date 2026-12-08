@@ -1,6 +1,6 @@
 //
 //  ShellCoreTests.cpp
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Unit tests for ShellCore (navigation history, sidebar playlist filter,
 //  library filter chips). Pure C++, compiled standalone;

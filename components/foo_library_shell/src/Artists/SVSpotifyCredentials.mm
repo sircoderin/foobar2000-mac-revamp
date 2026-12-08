@@ -1,12 +1,12 @@
 //
 //  SVSpotifyCredentials.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVSpotifyCredentials.h"
 #import <Security/Security.h>
 
-static NSString *const kService = @"foo_jl_shellvanced.spotify";
+static NSString *const kService = @"foo_library_shell.spotify";
 static NSString *const kAccountId = @"client_id";
 static NSString *const kAccountSecret = @"client_secret";
 

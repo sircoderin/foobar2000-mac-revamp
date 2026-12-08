@@ -1,6 +1,6 @@
 //
 //  WishlistCoreTests.cpp
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Unit tests for WishlistCore (which names the wishlist knows, the label shown next to an artist,
 //  the artist page subtitle) and the sidebar's pinned rows in ShellCore. Pure C++.

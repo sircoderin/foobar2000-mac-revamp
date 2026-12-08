@@ -1,6 +1,6 @@
 //
 //  SVRemoteAlbums.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Read-only view of the albums the Bandcamp component publishes
 //  (shared/jl_remote_albums_api.h). Objective-C++ header: import from .mm only.
@@ -29,7 +29,7 @@ NSArray<NSDictionary *> *SVRemoteAlbumList(void);
 /// The wishlist service exists (the Bandcamp component is new enough).
 BOOL SVWishlistAvailable(void);
 
-/// The wishlist service exists and AlbumViewVanced can show it (-setWishlistSource:): the sidebar row's condition.
+/// The wishlist service exists and Album Grid can show it (-setWishlistSource:): the sidebar row's condition.
 BOOL SVWishlistPageAvailable(void);
 
 /// Wishlist album dictionaries (immutable snapshot), @[] when absent. Never mix these into the purchases:
@@ -81,7 +81,7 @@ NSDictionary *_Nullable SVRemoteAlbumContainingPath(NSString *path);
 /// Same, but only the wishlist (an album page uses it for the link to buy; it never merges these songs into a local album).
 NSDictionary *_Nullable SVWishlistAlbumContainingPath(NSString *path);
 
-/// The page info dictionary {key, title, artist, year, paths} AlbumViewVanced's cards hand over.
+/// The page info dictionary {key, title, artist, year, paths} Album Grid's cards hand over.
 NSDictionary<NSString *, id> *SVRemoteAlbumInfo(NSDictionary *album);
 
 /// path -> track dictionary for the streamed (bandcamp://) paths among `paths`. Purchases first, then the wishlist.

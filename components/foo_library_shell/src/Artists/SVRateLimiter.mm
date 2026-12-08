@@ -1,6 +1,6 @@
 //
 //  SVRateLimiter.mm
-//  foo_jl_shellvanced_mac (copied from shared/RateLimiter, renamed to keep ObjC class names unique)
+//  foo_library_shell (copied from shared/RateLimiter, renamed to keep ObjC class names unique)
 //
 //  Token bucket rate limiter implementation
 //

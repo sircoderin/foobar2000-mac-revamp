@@ -1,6 +1,6 @@
 //
 //  SVNowPlayingViewController.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Now Playing page (Spotify's "Now Playing view"): the current track's cover,
 //  large and centred, on a gradient tinted from the art, with the album name at

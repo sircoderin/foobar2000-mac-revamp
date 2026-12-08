@@ -1,6 +1,6 @@
 //
 //  NowPlayingCore.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Pure colour decisions for the Now Playing page. No SDK, no AppKit:
 //  compiled standalone by Tests/NowPlayingCoreTests.cpp.

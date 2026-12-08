@@ -1,6 +1,6 @@
 //
 //  SVPlaylistPageViews.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVPlaylistPageViews.h"
@@ -337,7 +337,7 @@ static const CGFloat kSVRatingStarSlot = 14.0;   // per-star click/draw slot
         const BOOL hovering = _hoverStar > 0;
         const BOOL lit = i < (hovering ? _hoverStar : _rating);
         iv.image = lit ? filled : empty;
-        // Same look as the PlayVanced bar: the preview fills in the accent colour at 75%.
+        // Same look as the Player Bar bar: the preview fills in the accent colour at 75%.
         iv.contentTintColor = lit ? (hovering ? [(emphasized ? [NSColor alternateSelectedControlTextColor] : [NSColor controlAccentColor]) colorWithAlphaComponent:0.75] : on) : off;
     }
     self.toolTip = _rating > 0 ? [NSString stringWithFormat:@"Rating: %ld of 5", (long)_rating] : @"Not rated";
@@ -431,7 +431,7 @@ static const CGFloat kSVRatingStarSlot = 14.0;   // per-star click/draw slot
 }
 - (void)keyDown:(NSEvent *)event {
     if (self.keyHandler && self.keyHandler(event)) return;
-    [super keyDown:event];   // Space included: passed up to the shell / PlayVanced
+    [super keyDown:event];   // Space included: passed up to the shell / Player Bar
 }
 // Let star clicks through to the rating cell instead of tracking them as row selection.
 - (BOOL)validateProposedFirstResponder:(NSResponder *)responder forEvent:(NSEvent *)event {

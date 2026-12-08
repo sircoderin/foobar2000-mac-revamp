@@ -1,6 +1,6 @@
 //
 //  SVPlaylistPageViews.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Small views used by SVPlaylistPageViewController: cover square, header
 //  buttons, track-list cells, row view and the track table. Main thread only.

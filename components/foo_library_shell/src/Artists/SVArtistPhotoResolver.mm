@@ -1,6 +1,6 @@
 //
 //  SVArtistPhotoResolver.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Decision rule (never show a stranger's photo):
 //    Deezer:  exactly one exact-name artist with a real picture -> use it; several exact-name artists ->

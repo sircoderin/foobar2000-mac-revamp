@@ -35,7 +35,7 @@ static NSString *StatusText(SVSpotifyStatus st) {
 static void Usage(void) {
     puts("usage: photo-check [--evidence PATH] [--out DIR] [--soundcloud-only|--spotify-only|--deezer-only]\n"
          "                   [--profile URL] [--max-requests N] [--all | NAME...]\n"
-         "  --evidence PATH   library-evidence.json (default ~/Library/Caches/foo_jl_shellvanced/artists/library-evidence.json)\n"
+         "  --evidence PATH   library-evidence.json (default ~/Library/Caches/foo_library_shell/artists/library-evidence.json)\n"
          "  --out DIR         where photos are saved as <name>.soundcloud.jpg / .soundcloud-banner.jpg / .spotify.jpg / .deezer.jpg (default Tools/photo-check/build/out)\n"
          "  --soundcloud-only / --spotify-only / --deezer-only   run just that source (default: all three)\n"
          "  --profile URL     your SoundCloud profile (followed accounts are matched first); default: the saved preference\n"
@@ -58,7 +58,7 @@ static void PrintBudget(const char *when) {
 int main(int argc, char **argv) {
     @autoreleasepool {
         NSString *home = NSHomeDirectory();
-        NSString *evidencePath = [home stringByAppendingPathComponent:@"Library/Caches/foo_jl_shellvanced/artists/library-evidence.json"];
+        NSString *evidencePath = [home stringByAppendingPathComponent:@"Library/Caches/foo_library_shell/artists/library-evidence.json"];
         NSString *outDir = @"Tools/photo-check/build/out";
         BOOL doSoundCloud = YES, doSpotify = YES, doDeezer = YES, all = NO;
         NSString *profile = nil;

@@ -1,6 +1,6 @@
 //
 //  BrandLinkCore.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Pure rules for the SoundCloud / Bandcamp link buttons on artist and album pages: which profile
 //  slugs and URLs are safe to open, and which Bandcamp seller belongs to an artist page.

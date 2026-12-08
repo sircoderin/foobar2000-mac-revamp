@@ -4,7 +4,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface ShellVancedController : NSViewController
+@interface LibraryShellController : NSViewController
 @end
 
 NS_ASSUME_NONNULL_END

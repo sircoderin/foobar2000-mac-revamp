@@ -1,6 +1,6 @@
 //
 //  SVAlbumPageViewController.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVAlbumPageViewController.h"
@@ -250,7 +250,7 @@ FB2K_SERVICE_FACTORY(sv_album_page_initquit);
 
 - (void)loadView {
     NSVisualEffectView *root = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 680, 560)];
-    root.material = NSVisualEffectMaterialSidebar;           // same backdrop as AlbumViewVanced
+    root.material = NSVisualEffectMaterialSidebar;           // same backdrop as Album Grid
     root.blendingMode = NSVisualEffectBlendingModeBehindWindow;
     root.state = NSVisualEffectStateActive;
     root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -454,7 +454,7 @@ FB2K_SERVICE_FACTORY(sv_album_page_initquit);
     [g_albumPages addObject:self];
     if (!SVPlaylistPageIsShutDown()) {
         try { _metadbObserver = new SVAlbumMetadbObserver(self); }
-        catch (...) { console::info("[ShellVanced] failed to register album page callback"); }
+        catch (...) { console::info("[Library Shell] failed to register album page callback"); }
     }
     [self updateEnabledState];
 }
@@ -651,7 +651,7 @@ FB2K_SERVICE_FACTORY(sv_album_page_initquit);
                 hits.push_back({i, parts[0], parts[4]});
                 albumArtists.insert(parts[0]);
             }
-            // AlbumViewVanced's rule: one distinct album artist -> that artist; several -> "Various Artists".
+            // Album Grid's rule: one distinct album artist -> that artist; several -> "Various Artists".
             const bool ok = albumArtists.size() > 1 ? wantArtist == "Various Artists"
                                                     : (albumArtists.size() == 1 && *albumArtists.begin() == wantArtist);
             if (ok) {
@@ -1043,7 +1043,7 @@ FB2K_SERVICE_FACTORY(sv_album_page_initquit);
     try {
         upnext::fb::playNow(_handles, (t_size)row, [self sourceLabel]);   // only Now Playing changes
     } catch (...) {
-        console::info("[ShellVanced] play album failed");
+        console::info("[Library Shell] play album failed");
     }
 }
 
@@ -1060,7 +1060,7 @@ FB2K_SERVICE_FACTORY(sv_album_page_initquit);
     try {
         upnext::fb::playNow(shuffled, 0, [self sourceLabel]);
     } catch (...) {
-        console::info("[ShellVanced] shuffle album failed");
+        console::info("[Library Shell] shuffle album failed");
     }
 }
 
@@ -1110,7 +1110,7 @@ FB2K_SERVICE_FACTORY(sv_album_page_initquit);
         if (next) upnext::fb::playNext(items);
         else upnext::fb::addToQueue(items);
     } catch (...) {
-        console::info("[ShellVanced] queue album tracks failed");
+        console::info("[Library Shell] queue album tracks failed");
     }
 }
 
@@ -1151,7 +1151,7 @@ FB2K_SERVICE_FACTORY(sv_album_page_initquit);
     try {
         upnext::fb::playNow(items, 0, [self sourceLabel]);
     } catch (...) {
-        console::info("[ShellVanced] play tracks failed");
+        console::info("[Library Shell] play tracks failed");
     }
 }
 

@@ -1,6 +1,6 @@
 //
 //  SVPlaylistPageEditing.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Private to the playlist page (Objective-C++): state shared by the controller
 //  and its Editing category (SVPlaylistPageEditing.mm) (remove, drag reorder / drop in / drag out, undo).

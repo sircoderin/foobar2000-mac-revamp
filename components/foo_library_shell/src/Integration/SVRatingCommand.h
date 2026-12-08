@@ -1,8 +1,8 @@
 //
 //  SVRatingCommand.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
-//  Rating via foobar2000's context-menu commands (port of AlbumViewVanced's
+//  Rating via foobar2000's context-menu commands (port of Album Grid's
 //  rating command). Main thread only.
 //
 

@@ -1,6 +1,6 @@
 //
 //  SVRatingCommand.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVRatingCommand.h"
@@ -94,7 +94,7 @@ BOOL SVSetRating(metadb_handle_list_cref items, NSInteger rating) {
         menu_tree_item::ptr root = SVBuildRatingMenu(items, cmm);
         if (!root.is_valid()) return NO;
         if (!SVFindRatingCommand(root, rating, @"", YES)) return NO;
-        // PlayVanced's bar re-reads the playing track's rating.
+        // Player Bar's bar re-reads the playing track's rating.
         [[NSNotificationCenter defaultCenter] postNotificationName:@"fb2k.ratingDidChange" object:nil];
         return YES;
     } catch (...) {

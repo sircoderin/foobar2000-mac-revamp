@@ -1,6 +1,6 @@
 //
 //  SVAlbumPageViewController.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Spotify-style album page: cover, title, "Artist • year • N songs, H hr M min",
 //  Play / Shuffle, and the track table. Objective-C header (Cocoa only);
@@ -37,7 +37,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// album doesn't hold it); waits for the songs when they are still loading.
 - (void)selectTrackWithPath:(NSString *)path subsong:(uint32_t)subsong;
 
-/// Shows an album. `info` is the AlbumViewVanced dictionary (key, title, artist,
+/// Shows an album. `info` is the Album Grid dictionary (key, title, artist,
 /// year, paths); without it (or when its paths no longer resolve) the library is
 /// scanned off the main thread for the key.
 - (void)showAlbumKey:(NSString *)key info:(nullable NSDictionary<NSString *, id> *)info;

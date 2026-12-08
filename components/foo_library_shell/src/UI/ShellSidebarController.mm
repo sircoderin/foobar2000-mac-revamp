@@ -662,7 +662,7 @@ public:
         if (items.get_count() == 0) return;
         t_size target = SVFindPlaylistExact(m_target);
         if (target == pfc_infinite) {
-            FB2K_console_formatter() << "[ShellVanced] drop target playlist no longer exists: " << m_target.c_str();
+            FB2K_console_formatter() << "[Library Shell] drop target playlist no longer exists: " << m_target.c_str();
             return;
         }
         auto pm = playlist_manager::get();
@@ -681,7 +681,7 @@ public:
     }
 };
 
-// {sourcePlaylist, indices, paths} from SimPlaylist / AlbumViewVanced drags,
+// {sourcePlaylist, indices, paths} from SimPlaylist / Album Grid drags,
 // shape-checked. nil when absent or malformed.
 NSDictionary* SVReadRowsPayload(NSPasteboard* pb) {
     if (![pb.types containsObject:SVSimPlaylistRowsType]) return nil;
@@ -1434,7 +1434,7 @@ BOOL SVWindowIsTyping(NSWindow *window) {
         t_size idx = pm->create_playlist_autoname(pfc_infinite);
         name = SVPlaylistName(idx);
     } catch (...) {
-        console::info("[ShellVanced] could not create playlist");
+        console::info("[Library Shell] could not create playlist");
         return;
     }
     if (name.empty()) return;
@@ -1499,7 +1499,7 @@ BOOL SVWindowIsTyping(NSWindow *window) {
     try {
         upnext::fb::playPlaylistIntoNowPlaying(idx, 0);
     } catch (...) {
-        console::info("[ShellVanced] play playlist failed");
+        console::info("[Library Shell] play playlist failed");
     }
 }
 
@@ -1524,7 +1524,7 @@ BOOL SVWindowIsTyping(NSWindow *window) {
         try {
             playlist_manager::get()->remove_playlist(idx);
         } catch (...) {
-            console::info("[ShellVanced] delete playlist failed");
+            console::info("[Library Shell] delete playlist failed");
         }
     };
     if (self.view.window) {
@@ -1635,7 +1635,7 @@ BOOL SVWindowIsTyping(NSWindow *window) {
         pm->playlist_rename(idx, newName.c_str(), SIZE_MAX);
         return YES;
     } catch (...) {
-        console::info("[ShellVanced] rename failed");
+        console::info("[Library Shell] rename failed");
     }
     return NO;
 }
@@ -2006,7 +2006,7 @@ BOOL SVWindowIsTyping(NSWindow *window) {
         notify->start();
         return YES;
     } catch (...) {
-        console::info("[ShellVanced] drop failed");
+        console::info("[Library Shell] drop failed");
     }
     return NO;
 }

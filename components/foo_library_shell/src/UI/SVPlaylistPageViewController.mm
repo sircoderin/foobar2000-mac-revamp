@@ -1,6 +1,6 @@
 //
 //  SVPlaylistPageViewController.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVPlaylistPageViewController.h"
@@ -473,7 +473,7 @@ bool SVPlaylistPageIsShutDown() { return g_pageShutDown; }
             if (playback_control::get()->get_now_playing(now)) _playingHandle = now;
         }
     } catch (...) {
-        console::info("[ShellVanced] failed to register playlist page callbacks");
+        console::info("[Library Shell] failed to register playlist page callbacks");
     }
 }
 
@@ -1087,7 +1087,7 @@ bool SVPlaylistPageIsShutDown() { return g_pageShutDown; }
     try {
         upnext::fb::playPlaylistIntoNowPlaying(idx, item, SVPreserveQueueSetting());
     } catch (...) {
-        console::info("[ShellVanced] play playlist failed");
+        console::info("[Library Shell] play playlist failed");
     }
 }
 
@@ -1100,7 +1100,7 @@ bool SVPlaylistPageIsShutDown() { return g_pageShutDown; }
     try {
         upnext::fb::playNow(visible, 0, label.c_str(), SVPreserveQueueSetting());
     } catch (...) {
-        console::info("[ShellVanced] play filtered tracks failed");
+        console::info("[Library Shell] play filtered tracks failed");
     }
 }
 
@@ -1119,7 +1119,7 @@ bool SVPlaylistPageIsShutDown() { return g_pageShutDown; }
     try {
         upnext::fb::playNow(shuffled, 0, label.c_str(), SVPreserveQueueSetting());
     } catch (...) {
-        console::info("[ShellVanced] shuffle playlist failed");
+        console::info("[Library Shell] shuffle playlist failed");
     }
 }
 
@@ -1139,7 +1139,7 @@ bool SVPlaylistPageIsShutDown() { return g_pageShutDown; }
         if (next) upnext::fb::playNext(items);
         else upnext::fb::addToQueue(items);
     } catch (...) {
-        console::info("[ShellVanced] queue playlist tracks failed");
+        console::info("[Library Shell] queue playlist tracks failed");
     }
 }
 
@@ -1301,7 +1301,7 @@ bool SVPlaylistPageIsShutDown() { return g_pageShutDown; }
         const t_size focus = focusRow >= 0 ? liveItem(focusRow) : pfc_infinite;
         if (focus != pfc_infinite) pm->playlist_set_focus_item(idx, focus);
     } catch (...) {
-        console::info("[ShellVanced] mirroring the playlist page selection failed");
+        console::info("[Library Shell] mirroring the playlist page selection failed");
     }
 }
 

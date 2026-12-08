@@ -1,6 +1,6 @@
 //
 //  SVSoundCloudClient.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVSoundCloudClient.h"
@@ -21,7 +21,7 @@ static const int kMaxFollowingPages = 10;
 static NSURL *CacheRoot(void) {
     NSURL *caches = [[NSFileManager defaultManager] URLsForDirectory:NSCachesDirectory
                                                            inDomains:NSUserDomainMask].firstObject;
-    NSURL *dir = [caches URLByAppendingPathComponent:@"foo_jl_shellvanced" isDirectory:YES];
+    NSURL *dir = [caches URLByAppendingPathComponent:@"foo_library_shell" isDirectory:YES];
     [[NSFileManager defaultManager] createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
     return dir;
 }
@@ -105,7 +105,7 @@ static const int kFollowsCacheVersion = 2;
         config.HTTPAdditionalHeaders = @{@"User-Agent": kUserAgent, @"Accept-Language": @"en"};
         _session = [NSURLSession sessionWithConfiguration:config];
         _cdnSession = [NSURLSession sessionWithConfiguration:config];
-        _queue = dispatch_queue_create("foo_jl_shellvanced.soundcloud", DISPATCH_QUEUE_SERIAL);
+        _queue = dispatch_queue_create("foo_library_shell.soundcloud", DISPATCH_QUEUE_SERIAL);
         _stateLock = [[NSObject alloc] init];
         _followsCacheURL = ArtistsCacheFile(@"soundcloud-follows.json");
         NSData *data = [NSData dataWithContentsOfURL:ArtistsCacheFile(@"soundcloud-block.json")];

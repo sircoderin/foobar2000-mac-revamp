@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# build.sh - Build foo_jl_shellvanced component
+# build.sh - Build foo_library_shell component
 #
 # Usage:
 #   ./Scripts/build.sh [OPTIONS]
@@ -15,7 +15,7 @@
 
 set -e
 
-PROJECT_NAME="foo_jl_shellvanced"
+PROJECT_NAME="foo_library_shell"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"

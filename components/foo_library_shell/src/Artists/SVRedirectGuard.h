@@ -1,6 +1,6 @@
 //
 //  SVRedirectGuard.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Task delegate that refuses HTTP redirects leaving https + the allowed hosts (CDN downloads).
 //

@@ -7,11 +7,11 @@
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.foobar2000.foo-jl-shellvanced</string>
+	<string>com.foobar2000.foo-library-shell</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>ShellVanced</string>
+	<string>Library Shell</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleShortVersionString</key>
@@ -19,7 +19,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright (c) 2026 JL. MIT License.</string>
+	<string>Copyright (c) 2026 foobar2000-mac-shell contributors. MIT License.</string>
 	<key>NSPrincipalClass</key>
 	<string></string>
 	<key>NSAccessibilityRole</key>

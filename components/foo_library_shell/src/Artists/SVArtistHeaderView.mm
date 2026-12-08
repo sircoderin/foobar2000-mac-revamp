@@ -1,6 +1,6 @@
 //
 //  SVArtistHeaderView.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVArtistHeaderView.h"
@@ -43,7 +43,7 @@ static const CGFloat kPad = 24.0;
     if ((self = [super initWithFrame:frame])) {
         self.wantsLayer = YES;
 
-        // Same glass as the hosted AlbumViewVanced grid below, so the page reads as one surface
+        // Same glass as the hosted Album Grid grid below, so the page reads as one surface
         // instead of the plain window color showing through above the albums.
         NSVisualEffectView *backdrop = [[NSVisualEffectView alloc] initWithFrame:self.bounds];
         backdrop.material = NSVisualEffectMaterialSidebar;

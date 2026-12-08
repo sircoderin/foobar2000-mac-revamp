@@ -1,4 +1,4 @@
-#import "ShellVancedController.h"
+#import "LibraryShellController.h"
 #import <objc/message.h>
 #import "ShellSidebarController.h"
 #import "../Integration/ElementHost.h"
@@ -20,7 +20,7 @@ using shellcore::DestKind;
 using shellcore::Destination;
 
 static const CGFloat kNavBarHeight = 38.0;
-// Cross-component: PlayVanced's Now Playing button posts the toggle and tints itself from the change.
+// Cross-component: Player Bar's Now Playing button posts the toggle and tints itself from the change.
 static NSString *const kToggleNowPlayingNotification = @"fb2k.toggleNowPlayingView";
 static NSString *const kToggleNowPlayingFullScreenNotification = @"fb2k.toggleNowPlayingFullScreen";
 static NSString *const kNowPlayingDidChangeNotification = @"fb2k.nowPlayingViewDidChange";   // {visible, available, fullScreen}
@@ -73,7 +73,7 @@ static NSSearchField *SVFirstVisibleSearchField(NSView *view) {
     return nil;
 }
 
-// AlbumViewVanced lives in another dylib: no header, so call by selector.
+// Album Grid lives in another dylib: no header, so call by selector.
 // `name`'s songs go along, so a label's page also lists the albums it released by other artists.
 static void SVSetArtistFilter(id vc, NSString *name) {
     SEL withPaths = NSSelectorFromString(@"setArtistFilter:albumPaths:");
@@ -94,7 +94,7 @@ static void SVSetArtistFilter(id vc, NSString *name) {
     ((void (*)(id, SEL, NSString *))objc_msgSend)(vc, sel, name);
 }
 
-// Hands AlbumViewVanced the open-album callback (clicking a card opens the
+// Hands Album Grid the open-album callback (clicking a card opens the
 // album page instead of expanding it inline). Older builds lack the setter: the
 // inline expansion then stays, which is fine.
 static void SVSetOpenAlbumHandler(id vc, void (^handler)(NSDictionary<NSString *, id> *)) {
@@ -153,10 +153,10 @@ static NSView *SVMakePlaceholder(NSString *text) {
 
 #pragma mark - Controller
 
-@interface ShellVancedController () <ShellSidebarDelegate>
+@interface LibraryShellController () <ShellSidebarDelegate>
 @end
 
-@implementation ShellVancedController {
+@implementation LibraryShellController {
     NSSplitViewController *_split;
     NSSplitViewItem *_sidebarItem;
     ShellSidebarController *_sidebar;
@@ -187,20 +187,18 @@ static NSView *SVMakePlaceholder(NSString *text) {
     NSView *_hostContainer;
     NSViewController *_albumsVC;
     NSView *_albumsView;
-    NSViewController *_bandcampVC;    // its own AlbumViewVanced, showing the Bandcamp purchases
+    NSViewController *_bandcampVC;    // its own Album Grid, showing the Bandcamp purchases
     NSView *_bandcampView;
-    NSViewController *_wishlistVC;    // a third AlbumViewVanced, showing the Bandcamp wishlist
+    NSViewController *_wishlistVC;    // a third Album Grid, showing the Bandcamp wishlist
     NSView *_wishlistView;
-    NSViewController *_playlistVC;
-    NSView *_playlistView;
-    NSViewController *_visualizerVC;   // MilkVanced panel
+    NSViewController *_visualizerVC;   // MilkDrop Visualizer panel
     NSView *_visualizerView;
     BOOL _secondaryTimerArmed[3];
     NSUInteger _secondaryGen[3];       // hidden-page release timers (bandcamp, wishlist, visualizer): bumped to cancel
 
-    // Artist page: header above the shared AlbumViewVanced, which gets the artist filter.
+    // Artist page: header above the shared Album Grid, which gets the artist filter.
     SVArtistHeaderView *_artistHeader;
-    NSString *_filteredArtist;        // artist currently applied to AlbumViewVanced (nil = none)
+    NSString *_filteredArtist;        // artist currently applied to Album Grid (nil = none)
     NSString *_pendingArtistRestore;  // saved artist waiting for the library index to finish
     NSString *_pendingAlbumRestore;   // saved album key waiting for the library index to finish
     NSString *_pendingRemoteAlbum;    // saved album the library lacks: waits for the Bandcamp albums
@@ -210,7 +208,7 @@ static NSView *SVMakePlaceholder(NSString *text) {
     BOOL _userNavigated;
     BOOL _suppressPersist;            // restoring while the artist index is still building
 
-    // Album page (own hosted view) and the AlbumViewVanced dictionaries for albums opened this session.
+    // Album page (own hosted view) and the Album Grid dictionaries for albums opened this session.
     SVAlbumPageViewController *_albumPage;
     NSView *_albumPageView;
     NSMutableDictionary<NSString *, NSDictionary *> *_albumInfo;
@@ -219,7 +217,7 @@ static NSView *SVMakePlaceholder(NSString *text) {
     SVPlaylistPageViewController *_playlistPage;
     NSView *_playlistPageView;
     BOOL _keepFocusOnPlaylistShow;   // activePlaylistDidChange: while the user types elsewhere
-    BOOL _trackNavigationPending;    // PlayVanced bar click: ignore its playlist activation
+    BOOL _trackNavigationPending;    // Player Bar bar click: ignore its playlist activation
     NSUInteger _trackNavigationToken;
 
     // Now Playing page. Created with the shell so it tracks the last played track from the
@@ -228,7 +226,7 @@ static NSView *SVMakePlaceholder(NSString *text) {
     NSView *_nowPlayingView;
     BOOL _nowPlayingVisible;
     BOOL _visualizerVisible;
-    int _visualizerAvailable;   // -1 unknown, 0 no, 1 yes (MilkVanced registered)
+    int _visualizerAvailable;   // -1 unknown, 0 no, 1 yes (MilkDrop Visualizer registered)
     id _escapeMonitor;               // local key monitor, installed only while Now Playing is up
 
     shellcore::NavHistory _history;
@@ -252,7 +250,7 @@ static NSView *SVMakePlaceholder(NSString *text) {
     if (_focusMode && _focusEnteredFullScreen && (fsWindow.styleMask & NSWindowStyleMaskFullScreen))
         [fsWindow toggleFullScreen:nil];
     if (_escapeMonitor) [NSEvent removeMonitor:_escapeMonitor];
-    // The shell is leaving the layout: PlayVanced hides its button.
+    // The shell is leaving the layout: Player Bar hides its button.
     [[NSNotificationCenter defaultCenter] postNotificationName:kNowPlayingDidChangeNotification
                                                         object:nil userInfo:@{@"visible": @NO, @"available": @NO, @"fullScreen": @NO}];
     [[NSNotificationCenter defaultCenter] postNotificationName:kVisualizerDidChangeNotification
@@ -265,7 +263,7 @@ static NSView *SVMakePlaceholder(NSString *text) {
 - (void)loadView {
     SVShellRootView *root = [[SVShellRootView alloc] initWithFrame:NSMakeRect(0, 0, 900, 600)];
     root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    __weak ShellVancedController *weakSelf = self;
+    __weak LibraryShellController *weakSelf = self;
     root.keyEquivalentHandler = ^BOOL(NSEvent *event) {
         return [weakSelf handleKeyEquivalent:event];
     };
@@ -337,7 +335,7 @@ static NSView *SVMakePlaceholder(NSString *text) {
     _callbacksRetained = YES;
 
     [self restoreLastDestination];
-    // Announce the page to a PlayVanced that loaded first (later ones ask with the query).
+    // Announce the page to a Player Bar that loaded first (later ones ask with the query).
     if (!_nowPlayingVisible) [self postNowPlayingState];
     [self postVisualizerState];
 }
@@ -347,7 +345,7 @@ static NSView *SVMakePlaceholder(NSString *text) {
 
     // Navigation bar: [sidebar] [‹|›]  Title  subtitle
     NSVisualEffectView *bar = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
-    bar.material = NSVisualEffectMaterialSidebar;           // matches AlbumViewVanced's background
+    bar.material = NSVisualEffectMaterialSidebar;           // matches Album Grid's background
     bar.blendingMode = NSVisualEffectBlendingModeBehindWindow;
     bar.state = NSVisualEffectStateActive;
     bar.translatesAutoresizingMaskIntoConstraints = NO;
@@ -504,11 +502,11 @@ static NSView *SVMakePlaceholder(NSString *text) {
 
 - (NSView *)albumsHostView {
     if (!_albumsView) {
-        _albumsVC = SVInstantiateElement(kSVGuidAlbumViewVanced, @{});
-        if (!_albumsVC) console::info("[ShellVanced] AlbumViewVanced not available");
-        _albumsView = [self embedHosted:_albumsVC placeholder:@"Install AlbumViewVanced to use this section"];
+        _albumsVC = SVInstantiateElement(kSVGuidAlbumGrid, @{});
+        if (!_albumsVC) console::info("[Library Shell] Album Grid not available");
+        _albumsView = [self embedHosted:_albumsVC placeholder:@"Install Album Grid to use this section"];
         if (_albumsVC) {
-            __weak ShellVancedController *weakSelf = self;
+            __weak LibraryShellController *weakSelf = self;
             SVSetOpenAlbumHandler(_albumsVC, ^(NSDictionary<NSString *, id> *album) {
                 [weakSelf openAlbumFromGrid:album];
             });
@@ -517,18 +515,18 @@ static NSView *SVMakePlaceholder(NSString *text) {
     return _albumsView;
 }
 
-// The Bandcamp page: a second AlbumViewVanced that lists the purchases. Without the remote-source
-// setter (an older AlbumViewVanced) it would show the library, so the placeholder stands in.
+// The Bandcamp page: a second Album Grid that lists the purchases. Without the remote-source
+// setter (an older Album Grid) it would show the library, so the placeholder stands in.
 - (NSView *)bandcampHostView {
     if (!_bandcampView) {
-        NSViewController *vc = SVInstantiateElement(kSVGuidAlbumViewVanced, @{});
+        NSViewController *vc = SVInstantiateElement(kSVGuidAlbumGrid, @{});
         const BOOL capable = vc && [vc respondsToSelector:NSSelectorFromString(@"setRemoteSource:")];
-        if (!capable) console::info("[ShellVanced] AlbumViewVanced with Bandcamp support not available");
+        if (!capable) console::info("[Library Shell] Album Grid with Bandcamp support not available");
         _bandcampVC = capable ? vc : nil;
-        _bandcampView = [self embedHosted:_bandcampVC placeholder:@"Install AlbumViewVanced to use this section"];
+        _bandcampView = [self embedHosted:_bandcampVC placeholder:@"Install Album Grid to use this section"];
         if (_bandcampVC) {
             ((void (*)(id, SEL, BOOL))objc_msgSend)(_bandcampVC, NSSelectorFromString(@"setRemoteSource:"), YES);
-            __weak ShellVancedController *weakSelf = self;
+            __weak LibraryShellController *weakSelf = self;
             SVSetOpenAlbumHandler(_bandcampVC, ^(NSDictionary<NSString *, id> *album) {
                 [weakSelf openAlbumFromBandcamp:album];
             });
@@ -537,18 +535,18 @@ static NSView *SVMakePlaceholder(NSString *text) {
     return _bandcampView;
 }
 
-// The Wishlist page: an AlbumViewVanced that lists the wishlist. Without -setWishlistSource: (an older
-// AlbumViewVanced) it would show the library, so the placeholder stands in (the sidebar row is hidden then anyway).
+// The Wishlist page: an Album Grid that lists the wishlist. Without -setWishlistSource: (an older
+// Album Grid) it would show the library, so the placeholder stands in (the sidebar row is hidden then anyway).
 - (NSView *)wishlistHostView {
     if (!_wishlistView) {
-        NSViewController *vc = SVInstantiateElement(kSVGuidAlbumViewVanced, @{});
+        NSViewController *vc = SVInstantiateElement(kSVGuidAlbumGrid, @{});
         const BOOL capable = vc && [vc respondsToSelector:NSSelectorFromString(@"setWishlistSource:")];
-        if (!capable) console::info("[ShellVanced] AlbumViewVanced with wishlist support not available");
+        if (!capable) console::info("[Library Shell] Album Grid with wishlist support not available");
         _wishlistVC = capable ? vc : nil;
-        _wishlistView = [self embedHosted:_wishlistVC placeholder:@"Install AlbumViewVanced to use this section"];
+        _wishlistView = [self embedHosted:_wishlistVC placeholder:@"Install Album Grid to use this section"];
         if (_wishlistVC) {
             ((void (*)(id, SEL, BOOL))objc_msgSend)(_wishlistVC, NSSelectorFromString(@"setWishlistSource:"), YES);
-            __weak ShellVancedController *weakSelf = self;
+            __weak LibraryShellController *weakSelf = self;
             SVSetOpenAlbumHandler(_wishlistVC, ^(NSDictionary<NSString *, id> *album) {
                 [weakSelf openAlbumFromBandcamp:album];   // same cards, same paths rule
             });
@@ -560,7 +558,7 @@ static NSView *SVMakePlaceholder(NSString *text) {
 - (SVAlbumPageViewController *)albumPage {
     if (!_albumPage) {
         _albumPage = [[SVAlbumPageViewController alloc] init];
-        __weak ShellVancedController *weakSelf = self;
+        __weak LibraryShellController *weakSelf = self;
         _albumPage.onOpenArtist = ^(NSString *name) {
             [weakSelf navigateTo:Destination{DestKind::Artist, SVToStd(name)}];
         };
@@ -575,7 +573,7 @@ static NSView *SVMakePlaceholder(NSString *text) {
 - (SVPlaylistPageViewController *)playlistPage {
     if (!_playlistPage) {
         _playlistPage = [[SVPlaylistPageViewController alloc] init];
-        __weak ShellVancedController *weakSelf = self;
+        __weak LibraryShellController *weakSelf = self;
         _playlistPage.onOpenAlbum = ^(NSDictionary<NSString *, id> *info) {
             [weakSelf openAlbumFromGrid:info];
         };
@@ -583,12 +581,12 @@ static NSView *SVMakePlaceholder(NSString *text) {
             if (name.length) [weakSelf navigateTo:Destination{DestKind::Artist, SVToStd(name)}];
         };
         _playlistPage.onRenameRequested = ^(NSString *name) {
-            ShellVancedController *strongSelf = weakSelf;
+            LibraryShellController *strongSelf = weakSelf;
             [strongSelf revealSidebarForPlaylistAction];
             [strongSelf->_sidebar beginRenamePlaylistNamed:name];
         };
         _playlistPage.onDeleteRequested = ^(NSString *name) {
-            ShellVancedController *strongSelf = weakSelf;
+            LibraryShellController *strongSelf = weakSelf;
             [strongSelf revealSidebarForPlaylistAction];
             [strongSelf->_sidebar confirmDeletePlaylistNamed:name];
         };
@@ -604,9 +602,9 @@ static NSView *SVMakePlaceholder(NSString *text) {
 
 - (NSView *)visualizerHostView {
     if (!_visualizerView) {
-        _visualizerVC = SVInstantiateElement(kSVGuidMilkVanced, @{});
-        if (!_visualizerVC) console::info("[ShellVanced] MilkVanced not available");
-        _visualizerView = [self embedHosted:_visualizerVC placeholder:@"Install MilkVanced to use this section"];
+        _visualizerVC = SVInstantiateElement(kSVGuidMilkDrop, @{});
+        if (!_visualizerVC) console::info("[Library Shell] MilkDrop Visualizer not available");
+        _visualizerView = [self embedHosted:_visualizerVC placeholder:@"Install MilkDrop Visualizer to use this section"];
     }
     return _visualizerView;
 }
@@ -616,18 +614,7 @@ static NSView *SVMakePlaceholder(NSString *text) {
     if (_sidebarItem.isCollapsed) _sidebarItem.collapsed = NO;
 }
 
-// Unused: the shell no longer hosts SimPlaylist (the native playlist page replaced it).
-- (NSView *)playlistHostView {
-    if (!_playlistView) {
-        // Shell mode: SimPlaylist plays into Now Playing; always shows the active playlist.
-        _playlistVC = SVInstantiateElement(kSVGuidSimPlaylist, @{@"vanced": @"1"});
-        if (!_playlistVC) console::info("[ShellVanced] SimPlaylist not available");
-        _playlistView = [self embedHosted:_playlistVC placeholder:@"Install SimPlaylist to use this section"];
-    }
-    return _playlistView;
-}
-
-// Hidden secondary pages (two AlbumViewVanced grids and the MilkVanced visualizer) are released after
+// Hidden secondary pages (two Album Grid grids and the MilkDrop Visualizer visualizer) are released after
 // this long unseen; the host getters recreate them on the next visit.
 static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
 
@@ -649,7 +636,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
         if (_secondaryTimerArmed[i]) continue;                             // already counting
         _secondaryTimerArmed[i] = YES;
         const NSUInteger gen = ++_secondaryGen[i];
-        __weak ShellVancedController *weakSelf = self;
+        __weak LibraryShellController *weakSelf = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSecondaryPageIdleSeconds * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             [weakSelf releaseSecondaryPage:i generation:gen];
@@ -668,7 +655,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
     id fr = window.firstResponder;
     if ([fr isKindOfClass:[NSView class]] && [(NSView *)fr isDescendantOf:v]) [window makeFirstResponder:nil];
     if (vc) {
-        SVSetOpenAlbumHandler(vc, nil);   // i < 2: AlbumViewVanced; MilkVanced ignores it
+        SVSetOpenAlbumHandler(vc, nil);   // i < 2: Album Grid; MilkDrop Visualizer ignores it
         [vc removeFromParentViewController];
     }
     [v removeFromSuperview];
@@ -717,7 +704,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
         // Bare artist name: the Up Next popover adds "Next from: ".
         upnext::fb::playNow(handles, 0, name.UTF8String);   // only Now Playing changes
     } catch (...) {
-        console::info("[ShellVanced] play artist failed");
+        console::info("[Library Shell] play artist failed");
     }
 }
 
@@ -726,13 +713,13 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
         _artistHeader = [[SVArtistHeaderView alloc] initWithFrame:NSMakeRect(0, 0, NSWidth(_hostContainer.bounds), kArtistHeaderHeight)];
         _artistHeader.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;   // pinned to the top
         _artistHeader.hidden = YES;
-        __weak ShellVancedController *weakSelf = self;
+        __weak LibraryShellController *weakSelf = self;
         _artistHeader.onPlay = ^{
-            ShellVancedController *s = weakSelf;
+            LibraryShellController *s = weakSelf;
             if (s) [s playArtist:s->_artistHeader.artistName shuffled:NO];
         };
         _artistHeader.onShuffle = ^{
-            ShellVancedController *s = weakSelf;
+            LibraryShellController *s = weakSelf;
             if (s) [s playArtist:s->_artistHeader.artistName shuffled:YES];
         };
         [_hostContainer addSubview:_artistHeader];
@@ -741,7 +728,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
 }
 
 // Shows the artist header and filter for `name`, or clears both when nil. The
-// AlbumViewVanced instance is shared with the Albums page, so every page switch
+// Album Grid instance is shared with the Albums page, so every page switch
 // goes through here and the filter is only touched when it actually changes.
 - (void)applyArtistPage:(nullable NSString *)name {
     NSView *albums = _albumsView;
@@ -784,7 +771,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
     [self openAlbumFromGrid:album];
 }
 
-// A card was clicked in the hosted AlbumViewVanced.
+// A card was clicked in the hosted Album Grid.
 - (void)openAlbumFromGrid:(NSDictionary<NSString *, id> *)album {
     [self openAlbumFromGrid:album trackPath:nil subsong:0];
 }
@@ -793,7 +780,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
 - (void)openAlbumFromGrid:(NSDictionary<NSString *, id> *)album trackPath:(NSString *)trackPath subsong:(t_uint32)subsong {
     NSString *avvKey = [album[@"key"] isKindOfClass:[NSString class]] ? album[@"key"] : nil;
     if (avvKey.length == 0) return;
-    // Editions share AlbumViewVanced's key (artist + title); the card's year tells them apart.
+    // Editions share Album Grid's key (artist + title); the card's year tells them apart.
     NSString *year = [album[@"year"] isKindOfClass:[NSString class]] ? album[@"year"] : @"";
     NSString *key = [NSString stringWithFormat:@"%@%s%@", avvKey, shellcore::kAlbumKeySeparator, year];
     if (!_albumInfo) _albumInfo = [NSMutableDictionary dictionary];
@@ -807,7 +794,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
     [self.view.window makeFirstResponder:_albumPage.tableView];
 }
 
-// PlayVanced's bar: title -> the playing track's album page, artist -> its artist page.
+// Player Bar's bar: title -> the playing track's album page, artist -> its artist page.
 // Anything unresolvable falls back to the Albums grid.
 - (void)navigateToTrackRequested:(NSNotification *)note {
     if (!self.isViewLoaded || !self.view.window || self.view.isHiddenOrHasHiddenAncestor) return;
@@ -816,11 +803,11 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
     NSString *target = [note.userInfo[@"target"] isKindOfClass:[NSString class]] ? note.userInfo[@"target"] : @"album";
     t_uint32 subsong = [note.userInfo[@"subsong"] isKindOfClass:[NSNumber class]]
         ? (t_uint32)[note.userInfo[@"subsong"] unsignedIntValue] : 0;
-    // PlayVanced activated the track's playlist just before posting; that activation's
+    // Player Bar activated the track's playlist just before posting; that activation's
     // (queued) activePlaylistDidChange: must not show the playlist over the album/artist page.
     _trackNavigationPending = YES;
     const NSUInteger token = ++_trackNavigationToken;
-    __weak ShellVancedController *weakSelf = self;
+    __weak LibraryShellController *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         [weakSelf endTrackNavigation:token];   // safety net if the album lookup never answers
     });
@@ -841,7 +828,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
         return;
     }
     SVResolveAlbumForTrack(h, metadb_handle_list(), ^(NSDictionary<NSString *, id> *info) {
-        ShellVancedController *strongSelf = weakSelf;
+        LibraryShellController *strongSelf = weakSelf;
         if (!strongSelf) return;
         NSString *title = [info[@"title"] isKindOfClass:[NSString class]] ? info[@"title"] : @"";
         if (title.length == 0) [strongSelf navigateTo:Destination{DestKind::Albums, ""}];
@@ -852,7 +839,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
 
 // After the page is shown: let the already-queued activation notification drain first.
 - (void)endTrackNavigationSoon:(NSUInteger)token {
-    __weak ShellVancedController *weakSelf = self;
+    __weak LibraryShellController *weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf endTrackNavigation:token]; });
 }
 
@@ -926,7 +913,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
 - (void)beginRemoteRestoreWait {
     _remoteRestoreDeadline = [NSDate dateWithTimeIntervalSinceNow:kRemoteRestoreWait];
     const NSUInteger token = ++_remoteRestoreToken;
-    __weak ShellVancedController *weakSelf = self;
+    __weak LibraryShellController *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((kRemoteRestoreWait + 0.1) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [weakSelf endRemoteRestoreWait:token];
     });
@@ -1212,7 +1199,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
     [_nowPlayingPage setShown:visible];
     if (visible && !_escapeMonitor) {
         // Esc has no key equivalent path through the root view, so watch key-downs while the page is up.
-        __weak ShellVancedController *weakSelf = self;
+        __weak LibraryShellController *weakSelf = self;
         _escapeMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
             return [weakSelf handleNowPlayingEscape:event] ? nil : event;
         }];
@@ -1232,7 +1219,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
 }
 
 - (void)postVisualizerState {
-    if (_visualizerAvailable < 0) _visualizerAvailable = SVElementAvailable(kSVGuidMilkVanced) ? 1 : 0;
+    if (_visualizerAvailable < 0) _visualizerAvailable = SVElementAvailable(kSVGuidMilkDrop) ? 1 : 0;
     [[NSNotificationCenter defaultCenter] postNotificationName:kVisualizerDidChangeNotification
                                                         object:nil userInfo:@{@"visible": @(_visualizerVisible),
                                                                     @"available": @(_visualizerAvailable == 1)}];
@@ -1243,7 +1230,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
     [self postVisualizerState];
 }
 
-// PlayVanced's bar button.
+// Player Bar's bar button.
 - (void)toggleVisualizerRequested:(NSNotification *)note {
     [self toggleVisualizer];
 }
@@ -1261,7 +1248,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
 
 #pragma mark Now Playing focus mode
 
-// PlayVanced's bar button. Opens Now Playing when needed; ignored mid-transition.
+// Player Bar's bar button. Opens Now Playing when needed; ignored mid-transition.
 - (void)toggleNowPlayingFullScreenRequested:(NSNotification *)note {
     if (self.view.isHiddenOrHasHiddenAncestor || !self.view.window) return;
     if (_focusMode) { [self exitFocusModeForced:NO]; return; }
@@ -1315,9 +1302,9 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
     _focusSawWillNotification = NO;
     _focusTransition = YES;
     [window toggleFullScreen:nil];
-    __weak ShellVancedController *weakSelf = self;
+    __weak LibraryShellController *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        ShellVancedController *s = weakSelf;
+        LibraryShellController *s = weakSelf;
         if (!s || seq != s->_focusToggleSeq || !s->_focusTransition || s->_focusSawWillNotification) return;
         s->_focusTransition = NO;   // refused: no animation is coming
         if (s->_focusMode) {
@@ -1359,8 +1346,8 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
 }
 
 - (void)settleFocus {
-    __weak ShellVancedController *weakSelf = self;   // may run from dealloc: never retain self
-    dispatch_async(dispatch_get_main_queue(), ^{ ShellVancedController *s = weakSelf; if (s) s->_focusSettling = NO; });
+    __weak LibraryShellController *weakSelf = self;   // may run from dealloc: never retain self
+    dispatch_async(dispatch_get_main_queue(), ^{ LibraryShellController *s = weakSelf; if (s) s->_focusSettling = NO; });
 }
 
 // The shell is leaving the window / going away: restore everything without animation guards.
@@ -1465,7 +1452,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
 
 // Keeps the page in sync when something else activates another playlist.
 - (void)activePlaylistDidChange:(NSNotification *)note {
-    if (_trackNavigationPending) return;   // PlayVanced bar click is opening an album/artist page
+    if (_trackNavigationPending) return;   // Player Bar bar click is opening an album/artist page
     auto cur = _history.current();
     if (!cur || cur->kind != DestKind::Playlist) return;
     // A deleted page is handled by playlistsDidChange: (back to Albums).
@@ -1534,7 +1521,7 @@ static const NSTimeInterval kSecondaryPageIdleSeconds = 180;
     } else if (mods == (NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagShift) &&
                [key isEqualToString:@"v"]) {
         if (typing) return NO;
-        // ⇧⌥⌘V: MilkVanced toggles its standalone visualizer window.
+        // ⇧⌥⌘V: MilkDrop Visualizer toggles its standalone visualizer window.
         [[NSNotificationCenter defaultCenter] postNotificationName:@"fb2k.toggleVisualizerWindow" object:nil];
         return YES;
     } else if (mods == (NSEventModifierFlagCommand | NSEventModifierFlagControl) && [key isEqualToString:@"s"]) {

@@ -1,6 +1,6 @@
 //
 //  SVPlaylistPageViewController.h
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 //  Spotify-style playlist page: cover mosaic, name, "N songs · duration",
 //  Play / Shuffle / more / filter, and a two-line track list that follows
@@ -19,7 +19,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// Name of the playlist being shown (nil when nothing is shown or it was deleted).
 @property (nonatomic, copy, readonly, nullable) NSString *playlistName;
 
-/// Open the album page. Keys as AlbumViewVanced's open-album dictionary: key, title, artist, year, paths.
+/// Open the album page. Keys as Album Grid's open-album dictionary: key, title, artist, year, paths.
 @property (nonatomic, copy, nullable) void (^onOpenAlbum)(NSDictionary<NSString *, id> *info);
 
 /// Open the artist page.

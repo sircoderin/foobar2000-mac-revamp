@@ -1,6 +1,6 @@
 //
 //  SVDeezerClient.mm
-//  foo_jl_shellvanced_mac
+//  foo_library_shell
 //
 
 #import "SVDeezerClient.h"
@@ -34,7 +34,7 @@ static const NSTimeInterval kSVDeezerTokenWait = 10.0;
         config.HTTPAdditionalHeaders = @{@"User-Agent": kSVDeezerUserAgent};
         _session = [NSURLSession sessionWithConfiguration:config];
         _limiter = [[SVRateLimiter alloc] initWithTokensPerSecond:8.0 burstCapacity:1];  // burst 1 = at most one request per 125 ms
-        _queue = dispatch_queue_create("foo_jl_shellvanced.deezer", DISPATCH_QUEUE_SERIAL);
+        _queue = dispatch_queue_create("foo_library_shell.deezer", DISPATCH_QUEUE_SERIAL);
     }
     return self;
 }
