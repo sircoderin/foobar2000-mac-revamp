@@ -1,6 +1,6 @@
 //
 //  TestHarness.h
-//  foo_jl_bandcamp_mac
+//  foo_bandcamp
 //
 //  Check macros, counters and pass/fail epilogue for the standalone Core
 //  unit tests (same shape as SimPlaylist's harness). Plain C++.

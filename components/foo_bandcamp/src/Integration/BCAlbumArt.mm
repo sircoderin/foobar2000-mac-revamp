@@ -1,7 +1,7 @@
 //
 //  BCAlbumArt.mm
 //  Album art for bandcamp:// paths. Covers are cached on disk in
-//  ~/Library/Caches/foo_jl_bandcamp/covers/, one file per cover id (its digits only).
+//  ~/Library/Caches/foo_bandcamp/covers/, one file per cover id (its digits only).
 //  A cover that could not be loaded is never saved as missing.
 //
 
@@ -30,7 +30,7 @@ static NSString *CoverDigits(NSString *coverArt) {
 
 static NSString *CoverDirectory() {
     NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
-    return [[[base URLByAppendingPathComponent:@"foo_jl_bandcamp" isDirectory:YES]
+    return [[[base URLByAppendingPathComponent:@"foo_bandcamp" isDirectory:YES]
              URLByAppendingPathComponent:@"covers" isDirectory:YES] path];
 }
 

@@ -9,4 +9,4 @@ COMPONENT_ABOUT(
     "Matches them with your local library: local files play from disk, the rest stream."
 );
 
-VALIDATE_COMPONENT_FILENAME("foo_jl_bandcamp.component");
+VALIDATE_COMPONENT_FILENAME("foo_bandcamp.component");

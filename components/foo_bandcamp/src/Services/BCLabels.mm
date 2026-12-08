@@ -20,7 +20,7 @@ static const NSUInteger kMaxHosts = 20000;
 static NSURL *LabelsFileURL(void) {
     NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                        inDomains:NSUserDomainMask].firstObject;
-    return [[base URLByAppendingPathComponent:@"foo_jl_bandcamp" isDirectory:YES]
+    return [[base URLByAppendingPathComponent:@"foo_bandcamp" isDirectory:YES]
             URLByAppendingPathComponent:@"labels.json"];
 }
 
@@ -68,7 +68,7 @@ static NSDictionary *Entry(BOOL found, BOOL label, NSTimeInterval at) {
         _lock = [[NSLock alloc] init];
         _fileLock = [[NSLock alloc] init];
         _map = [NSMutableDictionary dictionary];
-        _work = dispatch_queue_create("foo_jl_bandcamp.labels", DISPATCH_QUEUE_SERIAL);
+        _work = dispatch_queue_create("foo_bandcamp.labels", DISPATCH_QUEUE_SERIAL);
     }
     return self;
 }

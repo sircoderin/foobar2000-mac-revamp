@@ -7,7 +7,7 @@
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.foobar2000.foo-jl-bandcamp</string>
+	<string>com.foobar2000.foo-bandcamp</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
@@ -19,7 +19,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright (c) 2026 JL. MIT License.</string>
+	<string>Copyright (c) 2026 foobar2000-mac-shell contributors. MIT License.</string>
 	<key>NSPrincipalClass</key>
 	<string></string>
 	<key>NSAccessibilityRole</key>

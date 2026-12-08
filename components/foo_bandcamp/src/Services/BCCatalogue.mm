@@ -27,7 +27,7 @@ static const NSTimeInterval kStartupDelay = 5;
 static NSURL *CatalogueFileURL(void) {
     NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                        inDomains:NSUserDomainMask].firstObject;
-    return [[base URLByAppendingPathComponent:@"foo_jl_bandcamp" isDirectory:YES]
+    return [[base URLByAppendingPathComponent:@"foo_bandcamp" isDirectory:YES]
             URLByAppendingPathComponent:@"catalogue.json"];
 }
 
@@ -125,7 +125,7 @@ void BCHintWishlistSongsOnMain(NSArray<BCSong *> *songs) {
         _albums = @[];
         _byPath = @{};
         _labelTried = [NSMutableSet set];
-        _work = dispatch_queue_create("foo_jl_bandcamp.catalogue", DISPATCH_QUEUE_SERIAL);
+        _work = dispatch_queue_create("foo_bandcamp.catalogue", DISPATCH_QUEUE_SERIAL);
     }
     return self;
 }

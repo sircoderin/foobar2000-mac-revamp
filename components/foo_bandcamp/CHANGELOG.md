@@ -1,8 +1,15 @@
 # Bandcamp Changelog
 
-## [0.1.0] - Unreleased
+## [1.0.0] - Unreleased
 
-### Added
+- **Bandcamp**: Streams your Bandcamp purchases and matches them with your local library.
+- **Renamed** from foo_jl_bandcamp.
+
+## Before the rename (as foo_jl_bandcamp)
+
+### [0.1.0] - Unreleased
+
+#### Added
 - **Login**: Preferences > Tools > Bandcamp; stored only in the macOS Keychain.
 - **Collection**: Your purchases, cached on disk and refreshed in the background.
 - **Page links**: Each album knows its Bandcamp page and seller, so ShellVanced can open them.

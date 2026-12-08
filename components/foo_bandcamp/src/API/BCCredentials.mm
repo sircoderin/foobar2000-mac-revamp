@@ -5,7 +5,7 @@
 #import "BCCredentials.h"
 #import <Security/Security.h>
 
-static NSString *const kService = @"foo_jl_bandcamp";
+static NSString *const kService = @"foo_bandcamp";
 static NSString *const kAccountUser = @"username";
 static NSString *const kAccountPass = @"password";
 

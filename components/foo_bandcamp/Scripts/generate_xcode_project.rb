@@ -1,5 +1,5 @@
 #!/usr/bin/env ruby
-# Generate Xcode project for foo_jl_bandcamp
+# Generate Xcode project for foo_bandcamp
 
 require 'fileutils'
 require 'securerandom'
@@ -9,8 +9,8 @@ def generate_uuid
   SecureRandom.hex(12).upcase
 end
 
-PROJECT_NAME = "foo_jl_bandcamp"
-BUNDLE_ID = "com.foobar2000.foo-jl-bandcamp"
+PROJECT_NAME = "foo_bandcamp"
+BUNDLE_ID = "com.foobar2000.foo-bandcamp"
 SDK_PATH = Fb2kSdk.path
 
 COMPONENT_VERSION = Fb2kVersions.get("foo_bandcamp")
@@ -484,6 +484,7 @@ pbxproj_content += <<~PBXPROJ
 		#{uuid_debug_config_target} /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = #{BUILD_NUMBER};
@@ -517,6 +518,7 @@ pbxproj_content += <<~PBXPROJ
 		#{uuid_release_config_target} /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = #{BUILD_NUMBER};

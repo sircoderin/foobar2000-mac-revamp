@@ -1,6 +1,6 @@
 //
 //  BCCredentials.h
-//  Bandcamp Subsonic username and password in the macOS Keychain (service "foo_jl_bandcamp").
+//  Bandcamp Subsonic username and password in the macOS Keychain (service "foo_bandcamp").
 //  Values are never logged or written anywhere else. Thread-safe; reads are cached in memory.
 //
 

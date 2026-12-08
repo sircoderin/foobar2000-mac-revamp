@@ -151,14 +151,14 @@ static double RetryAfterOf(NSHTTPURLResponse *response) {
         cfg.URLCache = nil;
         cfg.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
         cfg.timeoutIntervalForRequest = kTimeout;
-        cfg.HTTPAdditionalHeaders = @{ @"User-Agent": @"foo_jl_bandcamp" };
+        cfg.HTTPAdditionalHeaders = @{ @"User-Agent": @"foo_bandcamp" };
         NSOperationQueue *q = [[NSOperationQueue alloc] init];
         q.maxConcurrentOperationCount = 1;
         // Answers are delivered on a queue of our own: on the shared pool they would wait for a thread
         // that blocked callers (covers, songs) may all be holding, and nothing would ever complete.
-        _delegateQueue = dispatch_queue_create("foo_jl_bandcamp.client.delegate", DISPATCH_QUEUE_SERIAL);
+        _delegateQueue = dispatch_queue_create("foo_bandcamp.client.delegate", DISPATCH_QUEUE_SERIAL);
         q.underlyingQueue = _delegateQueue;
-        q.name = @"foo_jl_bandcamp.client";
+        q.name = @"foo_bandcamp.client";
         _session = [NSURLSession sessionWithConfiguration:cfg delegate:self delegateQueue:q];
     }
     return self;
@@ -252,7 +252,7 @@ static double RetryAfterOf(NSHTTPURLResponse *response) {
 - (NSURLRequest *)requestForName:(NSString *)name params:(NSDictionary<NSString *, NSString *> *)params
                         username:(NSString *)user password:(NSString *)pass {
     NSString *salt = NewSalt();
-    NSMutableString *query = [NSMutableString stringWithFormat:@"u=%@&t=%@&s=%@&v=1.16.1&c=foo_jl_bandcamp&f=json",
+    NSMutableString *query = [NSMutableString stringWithFormat:@"u=%@&t=%@&s=%@&v=1.16.1&c=foo_bandcamp&f=json",
         QueryEscape(user), Md5Hex([pass stringByAppendingString:salt]), salt];
     for (NSString *k in params) [query appendFormat:@"&%@=%@", QueryEscape(k), QueryEscape(params[k])];
     NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@%@.view?%@", kBase, QueryEscape(name), query]];

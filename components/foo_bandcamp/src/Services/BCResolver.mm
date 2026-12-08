@@ -69,8 +69,8 @@ std::vector<bcresolve::LocalAlbum> LocalsLeftAfter(const std::vector<bcresolve::
     return left;
 }
 
-// Groups the handles as AlbumViewVanced does: "%album%||%date%", several artists make
-// "Various Artists". Every item is grouped, so the album values equal AlbumViewVanced's; only
+// Groups the handles as Album Grid does: "%album%||%date%", several artists make
+// "Various Artists". Every item is grouped, so the album values equal Album Grid's; only
 // local files are kept as songs that can match. Runs in the background; empty when cancelled.
 std::vector<bcresolve::LocalAlbum> GroupLocal(const std::vector<metadb_handle_ptr> &handles,
                                               const std::function<bool()> &cancelled) {
@@ -187,7 +187,7 @@ NSArray<NSDictionary *> *WithLabelFlags(NSArray<NSDictionary *> *albums) {
         _publishedWishlistStatus = @"";
         _liveGeneration = 0;
         _running = dispatch_group_create();
-        _work = dispatch_queue_create("foo_jl_bandcamp.resolver", DISPATCH_QUEUE_SERIAL);
+        _work = dispatch_queue_create("foo_bandcamp.resolver", DISPATCH_QUEUE_SERIAL);
     }
     return self;
 }

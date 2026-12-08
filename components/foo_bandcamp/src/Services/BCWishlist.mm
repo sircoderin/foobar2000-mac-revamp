@@ -19,7 +19,7 @@ static NSString *const kTextPrivate = @"Your Bandcamp wishlist is private";
 static NSString *const kTextLoading = @"Loading your Bandcamp wishlist…";
 static NSString *const kTextOffline = @"Can't reach Bandcamp";
 static NSString *const kTextLimited = @"Bandcamp is limiting requests, try again in a minute";
-static const char *const kProfileKey = "foo_jl_bandcamp.wishlist_profile";
+static const char *const kProfileKey = "foo_bandcamp.wishlist_profile";
 static const NSUInteger kMaxListPages = 40;          // 4000 items
 static const NSUInteger kPublishEvery = 10;
 static const NSTimeInterval kPause = 1.0;            // between two public calls (Bandcamp limits them)
@@ -30,7 +30,7 @@ static const NSTimeInterval kStartupDelay = 7;
 static NSURL *WishlistFileURL(void) {
     NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                        inDomains:NSUserDomainMask].firstObject;
-    return [[base URLByAppendingPathComponent:@"foo_jl_bandcamp" isDirectory:YES]
+    return [[base URLByAppendingPathComponent:@"foo_bandcamp" isDirectory:YES]
             URLByAppendingPathComponent:@"wishlist.json"];
 }
 
@@ -110,7 +110,7 @@ BCSong *BCSongForPath(NSString *path) {
         _profile = @"";
         _noSongs = [NSMutableSet set];
         _refetched = [NSMutableSet set];
-        _work = dispatch_queue_create("foo_jl_bandcamp.wishlist", DISPATCH_QUEUE_SERIAL);
+        _work = dispatch_queue_create("foo_bandcamp.wishlist", DISPATCH_QUEUE_SERIAL);
     }
     return self;
 }
