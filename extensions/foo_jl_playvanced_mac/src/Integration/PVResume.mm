@@ -269,9 +269,13 @@ void restore() {
                 applyPlan(*state, plan);
                 size_t queued = 0;
                 for (const auto& op : plan.queue) if (op.entry != upnext::kNoIndex) ++queued;
-                const long secs = (long)plan.seekTo;
-                FB2K_console_formatter() << "[PlayVanced] Resumed: " << (unsigned)queued << " queued, at "
-                                         << (unsigned)(secs / 60) << ":" << pfc::format_int(secs % 60, 2);
+                if (plan.start == upnext::ResumeStart::None) {
+                    FB2K_console_formatter() << "[PlayVanced] Resumed: " << (unsigned)queued << " queued";
+                } else {
+                    const long secs = (long)plan.seekTo;
+                    FB2K_console_formatter() << "[PlayVanced] Resumed: " << (unsigned)queued << " queued, at "
+                                             << (unsigned)(secs / 60) << ":" << pfc::format_int(secs % 60, 2);
+                }
             }
         }
     } catch (...) {
@@ -286,6 +290,8 @@ void PVResume_onInit() {
     if (!active()) {
         console::info("[PlayVanced] Queue Manager is installed; it handles resume after restart. "
                       "Remove it to let PlayVanced do it.");
+        // Queue Manager owns the state while installed: drop ours so its keys are read once it is removed.
+        try { fb2k::configStore::get()->setConfigString(kStateKey, ""); } catch (...) {}
         return;
     }
     // Deferred so it runs after on_init() completes and the audio system is ready.
@@ -301,15 +307,16 @@ void PVResume_onQuit() {
 void PVResume_onNewTrack(metadb_handle_ptr track) {
     if (!active()) return;
     g_shutdownStopped = false;
-    // Cache it now: a shutdown stop before the next save must not keep the previous track.
-    if (!captureLivePlaying() && track.is_valid()) {
-        g_lastTrack = trackFromHandle(track);
-        g_lastPosition = 0;
-        g_haveLast = true;
-    }
-    if (g_pendingSeek) {
-        g_pendingSeek = false;
-        if (sameTrack(track, g_pendingTrack)) {
+    const bool hadPendingSeek = g_pendingSeek;
+    g_pendingSeek = false;
+    try {
+        // Cache it now: a shutdown stop before the next save must not keep the previous track.
+        if (!captureLivePlaying() && track.is_valid()) {
+            g_lastTrack = trackFromHandle(track);
+            g_lastPosition = 0;
+            g_haveLast = true;
+        }
+        if (hadPendingSeek && sameTrack(track, g_pendingTrack)) {
             const double resumeAt = g_pendingPosition;
             // Saved again if foobar2000 quits before the seek lands.
             g_lastPosition = resumeAt;
@@ -320,7 +327,7 @@ void PVResume_onNewTrack(metadb_handle_ptr track) {
                 } catch (...) {}
             });
         }
-    }
+    } catch (...) {}
     scheduleSave();
 }
 

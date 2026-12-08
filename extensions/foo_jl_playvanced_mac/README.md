@@ -31,7 +31,7 @@ Accepted layout names:
 - Drop tracks/files onto the panel to add them to active playlist + playback queue.
 - If queue is empty and nothing is playing, dropping tracks can auto-start playback.
 - Works with internal drag from LibVanced / AlbumViewVanced / SimPlaylist and with Finder file drops.
-- **Resume after restart**: after foobar2000 restarts, the track that was playing comes back paused at its position, with the playback queue and the playlist playback continues in. Queue Manager is no longer needed for this and should be removed (while it is installed, PlayVanced leaves resume to it).
+- **Resume after restart**: after foobar2000 restarts, the track that was playing comes back paused at its position, with the playback queue and the playlist playback continues in. Queue Manager is no longer needed for this and should be removed (while it is installed, PlayVanced leaves resume to it). Details: [docs/playvanced-resume.md](../../docs/playvanced-resume.md).
 
 ## Changelog
 
