@@ -1,6 +1,6 @@
 //
 //  RenderGateCore.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Decides whether the visualizer should draw frames (no SDK, no AppKit).
 //

@@ -1,6 +1,6 @@
 //
 //  RendererSelectCore.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Picks the single view allowed to render. Pure C++, header-only.
 //

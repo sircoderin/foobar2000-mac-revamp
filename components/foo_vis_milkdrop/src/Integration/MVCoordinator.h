@@ -1,6 +1,6 @@
 //
 //  MVCoordinator.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Single-renderer rule: only one MVVisualizerView renders at a time. The most
 //  recently shown visible view is active; every other registered view shows

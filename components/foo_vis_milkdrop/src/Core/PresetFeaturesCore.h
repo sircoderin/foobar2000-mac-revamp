@@ -1,6 +1,6 @@
 //
 //  PresetFeaturesCore.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Experimental "similar by settings": a small numeric fingerprint of a MilkDrop
 //  preset's base settings, normalised across the loaded pack, so the cycle can

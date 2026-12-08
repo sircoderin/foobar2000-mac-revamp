@@ -1,6 +1,6 @@
 //
 //  MVAudioFeed.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Wraps a foobar2000 visualisation_stream. A main-thread 60 Hz timer pulls the
 //  latest 1/60 s chunk, downmixes it to interleaved stereo float and appends it

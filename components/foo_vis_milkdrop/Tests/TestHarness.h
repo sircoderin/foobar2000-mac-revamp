@@ -1,9 +1,9 @@
 //
 //  TestHarness.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Check macros, counters and pass/fail epilogue for the standalone Core
-//  unit tests (copied from ShellVanced). Plain C++.
+//  unit tests (copied from Library Shell). Plain C++.
 //
 
 #pragma once

@@ -1,6 +1,6 @@
 //
 //  TextureCheckCore.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Finds presets whose shaders sample image textures that are not installed
 //  (projectM renders those black). Mirrors projectM 4.1.8: MilkdropShader

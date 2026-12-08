@@ -1,6 +1,6 @@
 //
 //  MVAudioFeed.mm
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 
 #import "MVAudioFeed.h"

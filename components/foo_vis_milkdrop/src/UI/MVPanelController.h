@@ -1,8 +1,8 @@
 //
 //  MVPanelController.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
-//  The "MilkVanced" ui_element_mac: hosts one MVVisualizerView and reports its
+//  The "MilkDrop Visualizer" ui_element_mac: hosts one MVVisualizerView and reports its
 //  visibility to MVCoordinator. Main thread only.
 //
 

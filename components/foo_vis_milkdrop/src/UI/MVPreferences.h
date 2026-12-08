@@ -1,8 +1,8 @@
 //
 //  MVPreferences.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
-//  Preferences page for MilkVanced.
+//  Preferences page for MilkDrop Visualizer.
 //
 
 #pragma once

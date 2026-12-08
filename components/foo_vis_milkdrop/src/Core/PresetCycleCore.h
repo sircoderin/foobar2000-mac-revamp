@@ -1,6 +1,6 @@
 //
 //  PresetCycleCore.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Pure preset ordering / cycling logic (no SDK, no AppKit).
 //

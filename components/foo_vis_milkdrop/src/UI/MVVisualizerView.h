@@ -1,6 +1,6 @@
 //
 //  MVVisualizerView.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  View rendering MilkDrop presets with libprojectM (through a CAOpenGLLayer), fed
 //  by the foobar2000 visualisation stream. Main thread API.

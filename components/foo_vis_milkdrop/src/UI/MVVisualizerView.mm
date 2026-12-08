@@ -1,6 +1,6 @@
 //
 //  MVVisualizerView.mm
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Rendering surface: a layer-hosting child view whose layer is an MVGLLayer
 //  (CAOpenGLLayer, synchronous). Core Animation creates the CGL context, makes it
@@ -712,7 +712,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
             projectm_set_texture_search_paths(_pm, paths, 1);
         }
     } else if (!g_mvShutDown.load()) {
-        FB2K_console_formatter() << "[MilkVanced] projectM could not initialise OpenGL";
+        FB2K_console_formatter() << "[MilkDrop Visualizer] projectM could not initialise OpenGL";
     }
     if (_pm && _needsInitialLoad) {
         // Load outside the layer draw: preset loads take the context lock themselves.
@@ -965,7 +965,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     if (![self mv_isAnimating] || !_cycle || _cycle->empty()) return;
     _secondsOnPreset += kHousekeepingInterval;
     MVSaveShown(false);
-    if (_cycle->shouldAutoAdvance(_secondsOnPreset, milk::autoAdvanceDeadline([self mv_presetDueSeconds], MVChangeOnBeat())))
+    if (_cycle->shouldAutoAdvance(_secondsOnPreset, milk::autoNextDeadline([self mv_presetDueSeconds], MVChangeOnBeat())))
         [self mv_loadIndex:_cycle->next() smooth:YES];
 }
 
@@ -1039,7 +1039,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _cycle = std::make_unique<milk::PresetCycle>(*sorted, seed);
     size_t skipped = _cycle->setExcluded(r->missingTextures);
     if (skipped > 0)
-        FB2K_console_formatter() << "[MilkVanced] Skipping " << (unsigned)skipped << " presets with missing textures";
+        FB2K_console_formatter() << "[MilkDrop Visualizer] Skipping " << (unsigned)skipped << " presets with missing textures";
     if (!r->features.empty()) _cycle->setFeatures(std::move(r->features), milk::kFeatureCount);
     _shuffle = MVShuffle();
     _cycle->setShuffle(_shuffle);
@@ -1132,7 +1132,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _featuresPending = NO;
     if (!_cycle || _cycle->size() != count) return;
     _cycle->setFeatures(std::move(*table), milk::kFeatureCount);
-    FB2K_console_formatter() << "[MilkVanced] Preset settings read for " << (unsigned)count
+    FB2K_console_formatter() << "[MilkDrop Visualizer] Preset settings read for " << (unsigned)count
                              << " presets in " << (unsigned)llround(ms) << " ms";
 }
 
@@ -1196,7 +1196,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
             return;
         }
         if (_syncFailMessage && !g_mvShutDown.load())
-            FB2K_console_formatter() << "[MilkVanced] Preset failed: " << path.lastPathComponent.UTF8String
+            FB2K_console_formatter() << "[MilkDrop Visualizer] Preset failed: " << path.lastPathComponent.UTF8String
                                      << " (" << _syncFailMessage.UTF8String << ")";
         idx = _cycle->skipFailed(idx);
     }
@@ -1269,7 +1269,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     int idx = _cycle->indexOf(path.UTF8String ?: "");
     if (idx < 0) return;
     if (!g_mvShutDown.load())
-        FB2K_console_formatter() << "[MilkVanced] Preset failed: " << path.lastPathComponent.UTF8String;
+        FB2K_console_formatter() << "[MilkDrop Visualizer] Preset failed: " << path.lastPathComponent.UTF8String;
     [self mv_loadIndex:_cycle->skipFailed(idx) smooth:NO];
 }
 

@@ -1,10 +1,10 @@
 //
 //  MVWindowController.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  The standalone "Visualizer" window: one MVVisualizerView, created when the window
 //  opens and released when it closes. Toggled by the View menu item, the
-//  fb2k.toggleVisualizerWindow notification (ShellVanced ⇧⌥⌘V) and panels'
+//  fb2k.toggleVisualizerWindow notification (Library Shell ⇧⌥⌘V) and panels'
 //  "Open in Window". Main thread only.
 //
 

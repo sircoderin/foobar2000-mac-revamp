@@ -4,7 +4,7 @@
          return;
      }
  
-+    // MilkVanced patch: draw the final image into the framebuffer the caller had bound
++    // MilkDrop Visualizer patch: draw the final image into the framebuffer the caller had bound
 +    // (a CAOpenGLLayer renders through its own FBO, not 0).
 +    GLint targetDrawFramebuffer = 0;
 +    GLint targetReadFramebuffer = 0;

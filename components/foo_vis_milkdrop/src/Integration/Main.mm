@@ -9,18 +9,18 @@
 #include <projectM-4/memory.h>
 
 COMPONENT_ABOUT(
-    "MilkVanced",
+    "MilkDrop Visualizer",
     MILKDROP_VISUALIZER_VERSION,
     "MilkDrop visualizer for foobar2000 macOS\n\n"
     "Renders MilkDrop presets with libprojectM (LGPL 2.1, bundled).\n"
     "Early work in progress."
 );
 
-VALIDATE_COMPONENT_FILENAME("foo_jl_milkvanced.component");
+VALIDATE_COMPONENT_FILENAME("foo_vis_milkdrop.component");
 
 namespace {
-    // Shared with ShellVanced (kMVGuidMilkVanced there).
-    static const GUID kMVGuidMilkVanced = {
+    // Shared with Library Shell (kMVGuidMilkDrop there).
+    static const GUID kMVGuidMilkDrop = {
         0x6d2f8a41, 0x3c1e, 0x4b7a,
         {0x9e, 0x52, 0x1f, 0x84, 0xc3, 0x6a, 0x0d, 0xb7}
     };
@@ -28,7 +28,7 @@ namespace {
     // ui_element_mac has no description field; kept for reference / future SDK use.
     [[maybe_unused]] static const char kMVElementDescription[] = "MilkDrop visualizer (projectM)";
 
-    class milkvanced_ui_element : public ui_element_mac {
+    class milkdrop_ui_element : public ui_element_mac {
     public:
         service_ptr instantiate(service_ptr arg) override {
             @autoreleasepool {
@@ -43,29 +43,28 @@ namespace {
         }
 
         bool match_name(const char* name) override {
-            return strcmp(name, "MilkVanced") == 0 ||
-                   strcmp(name, "milkvanced") == 0 ||
-                   strcmp(name, "milk_vanced") == 0;
+            return strcmp(name, "MilkDrop Visualizer") == 0 ||
+                   strcmp(name, "milkdrop_visualizer") == 0;
         }
 
         fb2k::stringRef get_name() override {
-            return fb2k::makeString("MilkVanced");
+            return fb2k::makeString("MilkDrop Visualizer");
         }
 
         GUID get_guid() override {
-            return kMVGuidMilkVanced;
+            return kMVGuidMilkDrop;
         }
     };
 
-    FB2K_SERVICE_FACTORY(milkvanced_ui_element);
+    FB2K_SERVICE_FACTORY(milkdrop_ui_element);
 
-    class milkvanced_init : public initquit {
+    class milkdrop_init : public initquit {
     public:
         void on_init() override {
             char* version = projectm_get_version_string();
-            FB2K_console_formatter() << "[MilkVanced] projectM " << (version ? version : "?");
+            FB2K_console_formatter() << "[MilkDrop Visualizer] projectM " << (version ? version : "?");
             projectm_free_string(version);
-            [[MVWindowController shared] install];   // fb2k.toggleVisualizerWindow (ShellVanced ⇧⌥⌘V)
+            [[MVWindowController shared] install];   // fb2k.toggleVisualizerWindow (Library Shell ⇧⌥⌘V)
         }
 
         // Before services die: stop display links, destroy projectM, release the visualisation streams.
@@ -76,5 +75,5 @@ namespace {
         }
     };
 
-    FB2K_SERVICE_FACTORY(milkvanced_init);
+    FB2K_SERVICE_FACTORY(milkdrop_init);
 }

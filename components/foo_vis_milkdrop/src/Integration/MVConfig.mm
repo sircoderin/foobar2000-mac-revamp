@@ -1,6 +1,6 @@
 //
 //  MVConfig.mm
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 
 #import "MVConfig.h"
@@ -14,7 +14,7 @@ NSString *const MVConfigDidChangeNotification = @"MVConfigDidChangeNotification"
 
 namespace {
 
-const char *const kPrefix = "foo_jl_milkvanced.";
+const char *const kPrefix = "foo_vis_milkdrop.";
 const char *const kPresetFolder = "preset_folder";       // string, "" = default
 const char *const kAutoAdvance  = "auto_advance_seconds"; // double
 const char *const kShuffle      = "shuffle";              // bool as int
@@ -25,7 +25,7 @@ const char *const kChangeOnBeat = "change_on_beat";       // bool as int
 const char *const kBlend        = "blend_seconds";        // double
 const char *const kAdvanceRand  = "auto_advance_random_seconds"; // double
 
-const double kDefaultAutoAdvance = milk::kAutoAdvanceDefaultSeconds;
+const double kDefaultAutoAdvance = milk::kAutoAdvanceInitialSeconds;
 
 std::string fullKey(const char *key) { return std::string(kPrefix) + key; }
 
@@ -57,7 +57,7 @@ void postChange() {
 }
 
 NSString *defaultFolder() {
-    return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/foobar2000-v2/milkvanced-presets"];
+    return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/foobar2000-v2/milkdrop-presets"];
 }
 
 } // namespace
@@ -210,7 +210,7 @@ void MVSetBlendSeconds(double seconds) {
 }
 
 NSString *MVShownFilePath(void) {
-    return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/foobar2000-v2/milkvanced-shown.bin"];
+    return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/foobar2000-v2/milkdrop-shown.bin"];
 }
 
 NSString *MVLastPreset(void) { return getString(kLastPreset); }

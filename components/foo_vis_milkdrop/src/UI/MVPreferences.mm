@@ -1,6 +1,6 @@
 //
 //  MVPreferences.mm
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 
 #import "MVPreferences.h"
@@ -43,7 +43,7 @@ static const double kMVMaxAdvance = 300.0;
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
-- (NSString *)preferencesTitle { return @"MilkVanced"; }
+- (NSString *)preferencesTitle { return @"MilkDrop Visualizer"; }
 
 - (void)loadView {
     self.view = [[MVPrefsFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 520, 362)];
@@ -57,7 +57,7 @@ static const double kMVMaxAdvance = 300.0;
     CGFloat x = JLPrefsLeftMargin;
     CGFloat y = 10;
 
-    NSTextField *title = JLCreatePreferencesTitle(@"MilkVanced");
+    NSTextField *title = JLCreatePreferencesTitle(@"MilkDrop Visualizer");
     title.frame = NSMakeRect(x, y, 400, 20);
     [self.view addSubview:title];
     y += 32;
@@ -283,7 +283,7 @@ namespace {
         service_ptr instantiate() override {
             return fb2k::wrapNSObject([[MVPreferences alloc] init]);
         }
-        const char* get_name() override { return "MilkVanced"; }
+        const char* get_name() override { return "MilkDrop Visualizer"; }
         GUID get_guid() override { return guid_mv_preferences; }
         GUID get_parent_guid() override { return preferences_page::guid_display; }
     };

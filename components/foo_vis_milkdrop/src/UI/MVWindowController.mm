@@ -1,6 +1,6 @@
 //
 //  MVWindowController.mm
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 
 #import "MVWindowController.h"
@@ -11,7 +11,7 @@
 NSNotificationName const MVToggleVisualizerWindowNotification = @"fb2k.toggleVisualizerWindow";
 
 static NSString *const kMVWindowTitle = @"Visualizer";
-static NSString *const kMVWindowAutosaveName = @"MilkVancedWindow";
+static NSString *const kMVWindowAutosaveName = @"MilkDropVisualizerWindow";
 
 // Esc leaves full screen; ⌘W and ⇧⌥⌘V close (handled here so foobar2000's main menu can't take them).
 @interface MVVisualizerWindow : NSWindow
@@ -32,7 +32,7 @@ static BOOL MVIsFullScreen(NSWindow *w) {
             [self performClose:nil];
             return YES;
         }
-        // ⇧⌥⌘V toggles from here too (ShellVanced only sees it while its own window is key).
+        // ⇧⌥⌘V toggles from here too (Library Shell only sees it while its own window is key).
         if (mods == (NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagShift) &&
             [event.charactersIgnoringModifiers.lowercaseString isEqualToString:@"v"]) {
             [self performClose:nil];

@@ -26,7 +26,7 @@ SRC_DIR="$THIRD_PARTY/libprojectM-${PROJECTM_VERSION}"
 BUILD_DIR="$THIRD_PARTY/build-projectm"
 DYLIB="$INSTALL_DIR/lib/libprojectM-4.dylib"
 PATCH_DIR="$PROJECT_DIR/patches"
-PATCH_STAMP="$INSTALL_DIR/.milkvanced-patches"
+PATCH_STAMP="$INSTALL_DIR/.milkdrop-patches"
 
 # Local modifications to projectM (LGPL; listed in README "Third-party").
 PATCHES=()

@@ -1,8 +1,8 @@
 //
 //  MVConfig.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
-//  Persistent MilkVanced settings (fb2k::configStore; cfg_var does not persist
+//  Persistent MilkDrop Visualizer settings (fb2k::configStore; cfg_var does not persist
 //  on macOS v2). Main thread only.
 //
 
@@ -20,7 +20,7 @@ extern std::atomic<bool> g_mvShutDown;
 // (not for the last-preset bookkeeping).
 extern NSString *const MVConfigDidChangeNotification;
 
-// Default ~/Library/foobar2000-v2/milkvanced-presets/. Does not touch the filesystem.
+// Default ~/Library/foobar2000-v2/milkdrop-presets/. Does not touch the filesystem.
 NSString *MVPresetFolder(void);
 // Same path; creates the folder first when it is the default one and missing (scan start).
 NSString *MVEnsurePresetFolder(void);
@@ -50,7 +50,7 @@ void MVSetChangeOnBeat(BOOL on);
 double MVBlendSeconds(void);
 void MVSetBlendSeconds(double seconds);
 
-// ~/Library/foobar2000-v2/milkvanced-shown.bin (presets shown in the current run). Pure path; any thread.
+// ~/Library/foobar2000-v2/milkdrop-shown.bin (presets shown in the current run). Pure path; any thread.
 NSString *MVShownFilePath(void);
 
 NSString *MVLastPreset(void);   // full path, "" when none

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# build.sh - Build foo_jl_milkvanced component
+# build.sh - Build foo_vis_milkdrop component
 #
 # Usage:
 #   ./Scripts/build.sh [OPTIONS]
@@ -15,7 +15,7 @@
 
 set -e
 
-PROJECT_NAME="foo_jl_milkvanced"
+PROJECT_NAME="foo_vis_milkdrop"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"

@@ -1,6 +1,6 @@
 //
 //  ShownStoreCore.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Persisted "already shown" preset set: stable 64-bit hashes of preset paths
 //  relative to the preset folder, serialised with a version and the folder's hash.

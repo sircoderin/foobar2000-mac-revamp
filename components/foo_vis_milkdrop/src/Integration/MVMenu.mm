@@ -1,9 +1,9 @@
 //
 //  MVMenu.mm
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  View > "Visualizer Window": toggles the standalone window. No key equivalent here;
-//  ⇧⌥⌘V comes from ShellVanced's fb2k.toggleVisualizerWindow notification (a menu
+//  ⇧⌥⌘V comes from Library Shell's fb2k.toggleVisualizerWindow notification (a menu
 //  shortcut would toggle twice).
 //
 
@@ -17,7 +17,7 @@ namespace {
         {0x9b, 0xbf, 0x8f, 0xa3, 0x33, 0x79, 0x3b, 0x33}
     };
 
-    class milkvanced_mainmenu : public mainmenu_commands {
+    class milkdrop_mainmenu : public mainmenu_commands {
     public:
         t_uint32 get_command_count() override { return 1; }
 
@@ -31,7 +31,7 @@ namespace {
 
         bool get_description(t_uint32 p_index, pfc::string_base &p_out) override {
             if (p_index != 0) return false;
-            p_out = "Opens or closes the MilkVanced visualizer window.";
+            p_out = "Opens or closes the MilkDrop Visualizer visualizer window.";
             return true;
         }
 
@@ -54,5 +54,5 @@ namespace {
         }
     };
 
-    static mainmenu_commands_factory_t<milkvanced_mainmenu> g_mvMainMenuFactory;
+    static mainmenu_commands_factory_t<milkdrop_mainmenu> g_mvMainMenuFactory;
 }

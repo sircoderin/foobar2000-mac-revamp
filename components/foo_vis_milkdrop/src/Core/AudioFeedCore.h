@@ -1,6 +1,6 @@
 //
 //  AudioFeedCore.h
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Interleaved PCM -> interleaved stereo float for projectM (no SDK).
 //

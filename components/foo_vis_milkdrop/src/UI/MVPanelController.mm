@@ -1,6 +1,6 @@
 //
 //  MVPanelController.mm
-//  foo_jl_milkvanced_mac
+//  foo_vis_milkdrop
 //
 //  Visibility reports to MVCoordinator:
 //  - viewDidAppear / root unhidden        -> viewBecameVisible: (newest shown view)
@@ -8,7 +8,7 @@
 //  - viewDidDisappear / root hidden       -> viewWentAway:
 //  - root left its window / dealloc       -> viewWentAway:
 //  - window occlusion / (de)miniaturise   -> viewVisibilityChanged: (re-evaluate only)
-//  ShellVanced switches pages by hiding them, which NSViewController doesn't report,
+//  Library Shell switches pages by hiding them, which NSViewController doesn't report,
 //  so the root view forwards viewDidHide / viewDidUnhide (sent for hidden ancestors too),
 //  and the visualizer view reports its own hide/unhide/window changes as well.
 //  Every trigger runs one idempotent sync (now and again on the next main-queue turn):

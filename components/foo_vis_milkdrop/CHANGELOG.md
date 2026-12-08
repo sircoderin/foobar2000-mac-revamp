@@ -1,8 +1,15 @@
-# MilkVanced Changelog
+# MilkDrop Visualizer Changelog
 
-## [0.1.0] - Unreleased
+## [1.0.0] - Unreleased
 
-### Added
+- **MilkDrop Visualizer**: Renders MilkDrop presets with the bundled libprojectM, driven by the playing music.
+- **Renamed** from MilkVanced.
+
+## Before the rename (as MilkVanced)
+
+### [0.1.0] - Unreleased
+
+#### Added
 - **MilkVanced**: New component; bundles projectM 4.1.8.
 - **Panel element**: "MilkVanced" layout element; only the most recently shown panel renders, others offer "Show Here".
 - **Preferences**: "MilkVanced" page with preset folder, auto-advance (5-300 s) and shuffle.
@@ -15,10 +22,10 @@
 - **Missing textures**: Presets whose shaders use image textures that aren't installed are skipped; the console reports how many, and adding the textures brings them back after a restart.
 - **MilkDrop timing**: Auto-advance defaults to 16 s plus a random 0-10 s per preset ("Random extra" in Preferences, 0-30 s); → ← R changes blend over 1.7 s.
 
-### Changed
+#### Changed
 - **Transitions**: Only soft blend, warp and zoom-blur transitions; the circle, plasma and sweep wipes are gone.
 
-### Fixed
+#### Fixed
 - **Preset loading crash**: No crash when presets finish loading after start or after a preset-folder change.
 - **Display changes**: Moving the visualizer between Retina and non-Retina displays resizes the visuals.
 - **ProMotion**: Rendering is capped at 60 frames per second on 120 Hz displays.
