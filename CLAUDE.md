@@ -22,7 +22,7 @@ Shared code is in `shared/`, CI scripts in `Scripts/ci/`, repo tests in `Scripts
 ./Scripts/build.sh --clean      # clean rebuild
 ./Scripts/build.sh --regenerate # after adding or removing source files
 ./Scripts/build.sh --debug      # Debug configuration
-./Scripts/build.sh --install    # also install into foobar2000 (never as an agent)
+./Scripts/build.sh --install    # also install into foobar2000; it loads at the next foobar2000 start
 ```
 
 The script prints `BUILD SUCCEEDED` or `BUILD FAILED`.
