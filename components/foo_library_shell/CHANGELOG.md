@@ -1,6 +1,6 @@
 # Library Shell Changelog
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-09
 
 - **Library Shell**: A "Your Library" sidebar with playlist, album and artist pages around a hosted Album Grid.
 

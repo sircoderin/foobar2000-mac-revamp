@@ -1,6 +1,6 @@
 # Album Grid Changelog
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-09
 
 - **Album Grid**: Album-first library browser with cover thumbnails and quick queue/play actions.
 

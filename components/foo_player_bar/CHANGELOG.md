@@ -1,6 +1,6 @@
 # Player Bar Changelog
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-09
 
 - **Player Bar**: Now Playing bar with transport controls, progress, volume, Up Next queue and resume after restart.
 

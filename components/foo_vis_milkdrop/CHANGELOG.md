@@ -1,6 +1,6 @@
 # MilkDrop Visualizer Changelog
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-09
 
 - **MilkDrop Visualizer**: Renders MilkDrop presets with the bundled libprojectM, driven by the playing music.
 

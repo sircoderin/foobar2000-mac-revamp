@@ -1,6 +1,6 @@
 # Bandcamp Changelog
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-09
 
 - **Bandcamp**: Streams your Bandcamp purchases and matches them with your local library.
 

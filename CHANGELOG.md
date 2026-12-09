@@ -2,7 +2,7 @@
 
 All five components are released from this repo. Each has its own detailed `CHANGELOG.md` under `components/`.
 
-## [Unreleased]
+## 2026-12-09
 
 - **Library Shell** 1.0.0: first release under this name (was ShellVanced).
 - **Player Bar** 1.0.0: first release under this name (was PlayVanced).
