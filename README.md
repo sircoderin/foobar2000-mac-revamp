@@ -12,6 +12,50 @@ A Spotify-style makeover of foobar2000 v2 on macOS, in five components.
 | **MilkDrop Visualizer** | MilkDrop presets as a layout element or a window (Apple Silicon only); ships without presets, see [its README](components/foo_vis_milkdrop/README.md#presets) |
 | **Bandcamp** | Your Bandcamp collection as albums you can stream and browse |
 
+## Components
+
+### Library Shell
+<!-- ![Library Shell](docs/screenshots/library-shell.png) -->
+A sidebar and main page that turn foobar2000 into a library browser. Needs Album Grid for its album and artist pages.
+
+- **Your Library sidebar**: Playlists and artists with a filter, plus covers and song counts.
+- **Pages**: Album, playlist, artist (photo, Play and Shuffle) and Now Playing, with a full screen mode.
+- **Navigation**: Back and forward between pages, with ⌘[ and ⌘].
+- **Optional pages**: A Bandcamp page with Bandcamp installed, a Visualizer page (⌥⌘V) with MilkDrop Visualizer.
+
+### Player Bar
+<!-- ![Player Bar](docs/screenshots/player-bar.png) -->
+A Now Playing bar for the bottom of the window.
+
+- **Controls**: Play, previous, next, shuffle, repeat, seek and volume, with keyboard shortcuts.
+- **Up Next**: A queue popover where you reorder, remove and clear; drop tracks on the bar to queue them.
+- **Resume after restart**: The playing track comes back paused at its position, with the queue.
+- **Background spectrum**: An optional analyser behind the bar, off by default.
+
+### Album Grid
+<!-- ![Album Grid](docs/screenshots/album-grid.png) -->
+A cover grid of your library, shown on its own or inside Library Shell.
+
+- **Search**: Filters as you type; ⌘F or ⌘L focuses it in Library Shell.
+- **Play and queue**: Enter plays, Q adds to the queue; the context menu has Play Next and Add to Playlist.
+- **Bandcamp albums**: With Bandcamp installed, purchases show with a cloud or download marker.
+
+### MilkDrop Visualizer
+<!-- ![MilkDrop Visualizer](docs/screenshots/milkdrop-visualizer.png) -->
+MilkDrop visuals driven by the music that is playing. Apple Silicon only; ships without presets (see [setup](components/foo_vis_milkdrop/README.md#presets)).
+
+- **Where it shows**: As a layout panel, a Library Shell page, or a standalone window (⇧⌥⌘V) that can go full screen.
+- **Preset keys**: → next, ← previous, R random, L lock the current preset.
+- **Similar presets**: Stays within the current preset's folder before moving on.
+
+### Bandcamp
+<!-- ![Bandcamp](docs/screenshots/bandcamp.png) -->
+Your Bandcamp collection inside foobar2000. Needs a Bandcamp account.
+
+- **Streaming**: Stream your purchases, with the next song preloaded.
+- **Local files first**: A purchased song you already own plays from your library.
+- **Wishlist**: Your public wishlist is listed and streamable; no login needed for it.
+
 ## Requirements
 
 - macOS 12 or newer
