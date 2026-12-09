@@ -48,7 +48,6 @@ fi
 
 DATE_DOTTED="${RELEASE_DATE:-$(date -u +%Y.%m.%d)}"
 echo "$DATE_DOTTED" | grep -Eq '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}$' || die "bad date: $DATE_DOTTED"
-DATE_DASHED="$(echo "$DATE_DOTTED" | tr . -)"
 HEAD_SHA="$(git rev-parse HEAD)"
 
 # date_tag_of COMMITISH: a release (date) tag on that commit, if any.
@@ -159,7 +158,7 @@ done
   done
 } >> "$NOTES"
 TITLE=""
-[ "${#NEW[@]}" -eq 0 ] || TITLE="$(release_title "$DATE_DASHED" "${TITLE_ITEMS[@]}")"
+[ "${#NEW[@]}" -eq 0 ] || TITLE="$(release_title "${TITLE_ITEMS[@]}")"
 
 # --- 4. Assets: local checks first, downloads after ---------------------------
 ASSETS_DIR="$WORK/assets"

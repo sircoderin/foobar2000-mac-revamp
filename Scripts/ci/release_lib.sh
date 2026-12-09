@@ -49,12 +49,11 @@ next_release_tag() {
   if [ "$max" -eq 0 ]; then echo "$date"; else echo "$date.$((max + 1))"; fi
 }
 
-# release_title DATE_DASHED "Name ver"...: "DATE: Name ver, Name ver".
+# release_title "Name ver"...: "Name ver, Name ver". The tag carries the date.
 release_title() {
-  local date="$1" out="" item
-  shift
+  local out="" item
   for item in "$@"; do
     if [ -z "$out" ]; then out="$item"; else out="$out, $item"; fi
   done
-  echo "$date: $out"
+  echo "$out"
 }

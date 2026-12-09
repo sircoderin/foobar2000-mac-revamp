@@ -219,8 +219,8 @@ next_tag_same_day() {
 
 title_format() {
   local got
-  got="$(lib release_title 2026-12-09 "Library Shell 1.0.0" "Player Bar 1.0.0")"
-  [ "$got" = "2026-12-09: Library Shell 1.0.0, Player Bar 1.0.0" ] || { echo "  got: $got"; return 1; }
+  got="$(lib release_title "Library Shell 1.0.0" "Player Bar 1.0.0")"
+  [ "$got" = "Library Shell 1.0.0, Player Bar 1.0.0" ] || { echo "  got: $got"; return 1; }
 }
 
 # --- release.sh --------------------------------------------------------------
@@ -253,7 +253,7 @@ unbumped_component_reuses_published_asset() {
     grep -qF "gh release download 2026.12.09 -p $n.fb2k-component" "$LOG" || { cat "$LOG"; return 1; }
   done
   grep -F 'gh release create 2026.12.10 ' "$LOG" | grep -qF 'foo_player_bar.fb2k-component' || { cat "$LOG"; return 1; }
-  grep -F 'gh release create' "$LOG" | grep -qF -- '--title 2026-12-10: Library Shell 1.1.0 ' || { cat "$LOG"; return 1; }
+  grep -F 'gh release create' "$LOG" | grep -qF -- '--title Library Shell 1.1.0 ' || { cat "$LOG"; return 1; }
   grep -F 'gh release create' "$LOG" | grep -qF 'Player Bar 1.0.0' && { echo "  title names the unbumped component"; return 1; }
   [ "$(grep -c 'git push' "$LOG")" -eq 1 ] || { cat "$LOG"; return 1; }
   grep -qxF 'git push --atomic origin refs/tags/foo_library_shell-v1.1.0' "$LOG" || { cat "$LOG"; return 1; }
@@ -299,7 +299,7 @@ dry_run_publishes_nothing() {
   grep -qE 'release create|release edit|push' "$LOG" && { cat "$LOG"; return 1; }
   grep -q '^gh ' "$LOG" && { echo "  gh was called:"; cat "$LOG"; return 1; }
   grep -qF '2026.12.09' "$OUT" || return 1
-  grep -qF '2026-12-09: Library Shell 1.0.0, Player Bar 1.0.0, Album Grid 1.0.0, MilkDrop Visualizer 1.0.0, Bandcamp 1.0.0' "$OUT" || { cat "$OUT"; return 1; }
+  grep -qxF 'title: Library Shell 1.0.0, Player Bar 1.0.0, Album Grid 1.0.0, MilkDrop Visualizer 1.0.0, Bandcamp 1.0.0' "$OUT" || { cat "$OUT"; return 1; }
   for n in $NAMES; do
     grep -qF "$n.fb2k-component" "$OUT" || return 1
     "$REAL_GIT" -C "$r" rev-parse -q --verify "refs/tags/$n-v1.0.0" >/dev/null && return 1
