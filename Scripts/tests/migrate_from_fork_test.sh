@@ -7,15 +7,24 @@ SCRIPT="$HERE/../migrate_from_fork.sh"
 T="$(mktemp -d)"
 mkdir -p "$T/home"
 export HOME="$T/home"
-trap 'rm -rf "$T"' EXIT
+FAKE_PID=""
+trap '[ -n "$FAKE_PID" ] && kill "$FAKE_PID" 2>/dev/null; rm -rf "$T"' EXIT
 export FB2K_PROFILE="$T/profile"
 export APP_SUPPORT="$T/q'uote dir/Application Support"
 export CACHES="$T/caches"
 # Never match a real foobar2000 that may be running on the dev machine.
 export FOOBAR_PROCESS="fb2k-migration-test-not-running"
-# A process name that certainly exists: launchd, or this shell if pgrep cannot see launchd (sandboxes).
-RUNNING_PROC=launchd
-pgrep -x launchd >/dev/null 2>&1 || RUNNING_PROC="$(basename "$BASH")"
+# A stand-in for a running foobar2000: a tiny program under a unique name.
+# macOS pgrep skips its own ancestors (launchd, this shell), so the stand-in
+# must be a child of the test, not an ancestor of the script. It is compiled,
+# because macOS kills copies of system binaries run from another folder.
+RUNNING_PROC="fb2k-fake-run"  # under 16 chars: macOS truncates process names
+printf '#include <unistd.h>\nint main(void){sleep(600);return 0;}\n' | cc -x c -o "$T/$RUNNING_PROC" - ||
+  { echo "FAIL setup: cannot compile the stand-in process"; exit 1; }
+"$T/$RUNNING_PROC" >/dev/null 2>&1 &
+FAKE_PID=$!; disown "$FAKE_PID" 2>/dev/null || true
+for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x "$RUNNING_PROC" >/dev/null 2>&1 && break; sleep 0.2; done
+pgrep -x "$RUNNING_PROC" >/dev/null 2>&1 || { echo "FAIL setup: stand-in process not visible to pgrep"; exit 1; }
 DB="$FB2K_PROFILE/config.sqlite"
 OLDS="shellvanced playvanced albumviewvanced milkvanced bandcamp"
 
@@ -64,7 +73,7 @@ check() { # name, cmd...
 refuses_while_running_fn() {
   [ -f "$SCRIPT" ] || return 1
   local out; out="$(FOOBAR_PROCESS="$RUNNING_PROC" bash "$SCRIPT" --skip-keychain --skip-install 2>&1)"; local rc=$?
-  [ $rc -ne 0 ] && ! ls "$FB2K_PROFILE"/*.pre-rename-* >/dev/null 2>&1 && [ "$(dump)" = "$BEFORE_DUMP" ] && [ ! -d "$FB2K_PROFILE/user-components-disabled" ]
+  [ $rc -ne 0 ] && printf "%s" "$out" | grep -qF "is running" && ! ls "$FB2K_PROFILE"/*.pre-rename-* >/dev/null 2>&1 && [ "$(dump)" = "$BEFORE_DUMP" ] && [ ! -d "$FB2K_PROFILE/user-components-disabled" ]
 }
 check refuses_while_running refuses_while_running_fn
 
