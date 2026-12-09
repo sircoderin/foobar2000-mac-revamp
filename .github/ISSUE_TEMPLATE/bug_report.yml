@@ -72,7 +72,7 @@ body:
     attributes:
       label: Console output or crash report
       description: |
-        Optional. Lines from foobar2000's console that mention the component, or after a crash the newest `foobar2000` report in `~/Library/Logs/DiagnosticReports`. Crash reports show your Mac user name in file paths, so you may want to replace it. Never paste your Bandcamp sign-in details.
+        Optional. Lines from foobar2000's console (View menu, then Console) that mention the component, or after a crash the newest `foobar2000` report in `~/Library/Logs/DiagnosticReports`. Crash reports show your Mac user name in file paths, so you may want to replace it. Never paste your Bandcamp sign-in details.
       render: text
   - type: textarea
     id: screenshots
