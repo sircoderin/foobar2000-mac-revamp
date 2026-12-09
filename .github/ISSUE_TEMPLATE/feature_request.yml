@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest something new, or a change to a component.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      multiple: true
+      options:
+        - Library Shell
+        - Player Bar
+        - Album Grid
+        - MilkDrop Visualizer
+        - Bandcamp
+        - A new component
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you'd like
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What you're trying to do, and what gets in the way today.

@@ -87,6 +87,10 @@ See [docs/library-shell.md](docs/library-shell.md) for every page and shortcut.
 - **Artist photos**: Library Shell looks up artist photos on SoundCloud and Deezer by default, sending only artist names (never track or album titles). For more photos, add your Spotify API keys under Preferences, Display, Library Shell, and tick "Also use Spotify search". Details are in the privacy notes of [docs/library-shell.md](docs/library-shell.md).
 - **Bandcamp sign-in**: Preferences, Tools, Bandcamp.
 
+## Reporting problems
+
+[Open an issue](https://github.com/sircoderin/foobar2000-mac-revamp/issues/new/choose) to report a bug or suggest a feature. Report security problems privately instead: see [SECURITY.md](SECURITY.md).
+
 ## Building and contributing
 
 See [BUILDING.md](BUILDING.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).

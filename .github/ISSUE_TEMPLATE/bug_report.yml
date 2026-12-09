@@ -1,0 +1,81 @@
+name: Bug report
+description: Something in one of the components doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please check the [open issues](https://github.com/sircoderin/foobar2000-mac-revamp/issues) first; it may already be there. For a security problem, don't open an issue: see [SECURITY.md](https://github.com/sircoderin/foobar2000-mac-revamp/blob/main/SECURITY.md).
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      multiple: true
+      options:
+        - Library Shell
+        - Player Bar
+        - Album Grid
+        - MilkDrop Visualizer
+        - Bandcamp
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: component-version
+    attributes:
+      label: Component version
+      description: Listed in foobar2000's Preferences, under Components.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: foobar2000-version
+    attributes:
+      label: foobar2000 version
+      description: In foobar2000's About window.
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      placeholder: "macOS 15.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: mac
+    attributes:
+      label: Mac
+      options:
+        - Apple Silicon (M1 or later)
+        - Intel
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What went wrong, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the Albums page
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console output or crash report
+      description: |
+        Optional. Lines from foobar2000's console that mention the component, or after a crash the newest `foobar2000` report in `~/Library/Logs/DiagnosticReports`. Crash reports show your Mac user name in file paths, so you may want to replace it. Never paste your Bandcamp sign-in details.
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Optional. Drag images here.
