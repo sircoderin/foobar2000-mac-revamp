@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <set>
@@ -27,6 +28,25 @@ static double Now() {
 }
 
 static void SleepMs(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
+
+// Polls every 10 ms until cond() holds or the timeout passes; returns cond().
+static bool WaitUntil(std::function<bool()> cond, double timeoutSeconds) {
+    const double deadline = Now() + timeoutSeconds;
+    while (!cond() && Now() < deadline) SleepMs(10);
+    return cond();
+}
+
+// Waits until value() has not changed for quietSeconds (activity has settled).
+static void WaitForQuiet(std::function<int()> value, double quietSeconds, double timeoutSeconds) {
+    const double deadline = Now() + timeoutSeconds;
+    int last = value();
+    double since = Now();
+    while (Now() < deadline && Now() - since < quietSeconds) {
+        SleepMs(10);
+        int v = value();
+        if (v != last) { last = v; since = Now(); }
+    }
+}
 
 struct Step { BCResult result; NSInteger status; };
 
@@ -115,9 +135,10 @@ struct Step { BCResult result; NSInteger status; };
         if (_songs.insert(song).second) _order.push_back(song);
         if (!_script.empty()) { step = _script.front(); _script.erase(_script.begin()); scripted = true; }
     }
-    for (int waited = 0; waited < _fetchDelayMs; waited += 10) {
+    const double until = Now() + _fetchDelayMs / 1000.0;
+    while (Now() < until) {
         if (cancelled && cancelled()) return BCResultServerError;
-        SleepMs(10);
+        SleepMs(5);
     }
     if (scripted && !(step.result == BCResultOK && step.status == 206)) { *status = step.status; return step.result; }
     if (first > 0 && Now() < _outageUntil) return BCResultOffline;
@@ -209,19 +230,20 @@ int main() {
         g_context = "cancellation";
         {
             FakeSource *src = [FakeSource new];
-            src.fetchDelayMs = 300;
+            src.fetchDelayMs = 2000;
             BCStreamStore *store = MakeStore(src);
             uint64_t sz;
             CHECK([store sizeForSong:@"t:5" size:&sz isCancelled:kNever], "size");
             bcblock::Data other;
             std::thread waiter([&] { other = [store blockForSong:@"t:5" index:4 isCancelled:kNever]; });
-            SleepMs(30);
+            WaitUntil([&] { return [src fetchCountForFirst:4 * bcblock::kBlock] >= 1; }, 10);
             const double start = Now();
             const double deadline = start + 0.02;
             bcblock::Data got = [store blockForSong:@"t:5" index:4 isCancelled:^BOOL { return Now() > deadline; }];
             const double took = Now() - start;
             CHECK(got == nullptr, "cancelled caller gets nothing");
-            CHECK(took < 0.1, "returns within 100 ms");
+            // Cancelled returns at once; without the fix it would wait for the 2 s fetch. Threshold sits between.
+            CHECK(took < 1.0, "returns well before the fetch ends");
             waiter.join();
             CHECK(DataMatches(other, 4 * bcblock::kBlock), "the other caller still gets the block");
         }
@@ -266,8 +288,8 @@ int main() {
             FakeSource *src = [FakeSource new];
             BCStreamStore *store = MakeStore(src);
             [store preloadPaths:@[@"bandcamp://track/7", @"https://example.com/x", @"bandcamp://album/9"]];
-            for (int i = 0; i < 100 && [src fetchCount] < 2; i++) SleepMs(20);
-            SleepMs(150);
+            WaitUntil([&] { return [src fetchCount] >= 2; }, 10);
+            SleepMs(150);  // absence window: nothing beyond the two
             CHECK_EQ([src fetchCount], 2, "block 0 and the tail");
             uint64_t sz = 0;
             CHECK([store sizeForSong:@"t:7" size:&sz isCancelled:kNever] && sz == kFileSize, "size without a download");
@@ -275,7 +297,8 @@ int main() {
             const uint64_t tailFirst = kFileSize - bcblock::kTail;
             CHECK(DataMatches([store blockForSong:@"t:7" index:bcblock::kTailIndex isCancelled:kNever], tailFirst),
                   "tail from memory");
-            SleepMs(100);
+            WaitUntil([&] { return [src fetchCount] >= 2 + 4; }, 10);
+            SleepMs(100);  // absence window: nothing more
             CHECK_EQ([src fetchCount], 2 + 4, "only read-ahead after block 0, nothing for size or the tail");
         }
         {
@@ -285,7 +308,8 @@ int main() {
             [store preloadPaths:@[@"bandcamp://track/11", @"bandcamp://track/12", @"bandcamp://track/13",
                                   @"bandcamp://track/14", @"bandcamp://track/15", @"bandcamp://track/16"]];
             [store preloadPaths:@[@"bandcamp://track/21", @"bandcamp://track/22", @"bandcamp://track/23"]];
-            SleepMs(1200);
+            WaitUntil([&] { return [src songsFetched].size() >= 7; }, 10);
+            SleepMs(300);  // absence window: the replaced ones must not start
             std::set<std::string> songs = [src songsFetched];
             CHECK_EQ(songs.size(), 7, "4 running + 3 newer");
             CHECK(songs.count("t11") && songs.count("t12") && songs.count("t13") && songs.count("t14"), "running ones finish");
@@ -299,13 +323,8 @@ int main() {
             NSMutableArray *paths = [NSMutableArray array];
             for (int i = 0; i < 40; i++) [paths addObject:[NSString stringWithFormat:@"bandcamp://track/%d", 100 + i]];
             [store preloadPaths:paths];
-            int last = -1, stable = 0;
-            for (int i = 0; i < 300 && stable < 10; i++) {
-                SleepMs(20);
-                int c = [src fetchCount];
-                stable = (c == last) ? stable + 1 : 0;
-                last = c;
-            }
+            WaitUntil([&] { return [src songsFetched].size() >= 30; }, 10);
+            SleepMs(200);  // absence window: no 31st song
             CHECK_EQ([src songsFetched].size(), 30, "40 paths preload 30");
         }
 
@@ -346,12 +365,12 @@ int main() {
             CHECK([store sizeForSong:@"t:31" size:&sz isCancelled:kNever] && sz == kFileSize, "old size");
             CHECK(DataMatches([store blockForSong:@"t:31" index:1 isCancelled:kNever], bcblock::kBlock), "old block 1");
             const uint64_t gen = [store generationForSong:@"t:31"];
-            SleepMs(150);  // let the read-ahead of the old file finish
+            WaitForQuiet([&] { return [src fetchCount]; }, 0.2, 10);  // let the read-ahead of the old file finish
             CHECK_EQ([src fetchCountForFirst:bcblock::kBlock], 1, "block 1 fetched once so far");
             [src setFileSize:2000000];
             CHECK([store blockForSong:@"t:31" index:7 isCancelled:kNever] == nullptr, "the read fails");
             CHECK([store generationForSong:@"t:31"] != gen, "open files can see the change");
-            SleepMs(100);
+            WaitForQuiet([&] { return [src fetchCount]; }, 0.1, 10);
             CHECK([store sizeForSong:@"t:31" size:&sz isCancelled:kNever], "a fresh open works");
             CHECK_EQ(sz, 2000000, "with the new size");
             CHECK(DataMatches([store blockForSong:@"t:31" index:1 isCancelled:kNever], bcblock::kBlock), "new block 1");
@@ -384,7 +403,8 @@ int main() {
                                   @"bandcamp://track/47", @"bandcamp://track/48", @"bandcamp://track/49"]];
             [store preloadNextPath:@"bandcamp://track/59"];
             [store preloadNextPath:@"https://example.com/x"];
-            SleepMs(1500);
+            WaitUntil([&] { return [src songOrder].size() >= 10; }, 10);
+            SleepMs(300);  // absence window: no more than 10
             std::vector<std::string> order = [src songOrder];
             CHECK_EQ(order.size(), 10, "the album's songs are kept");
             auto pos = [&](const char *s) { return std::find(order.begin(), order.end(), s) - order.begin(); };
@@ -421,12 +441,12 @@ int main() {
             [src setPublic:@"t:82" on:YES];
             BCStreamStore *store = MakeStore(src);
             [store preloadPaths:@[@"bandcamp://track/80", @"bandcamp://track/81"]];
-            for (int i = 0; i < 100 && [src fetchCount] < 4; i++) SleepMs(20);
+            WaitUntil([&] { return [src fetchCount] >= 4; }, 10);
             std::vector<std::string> keys = [src resolvedKeys];
             CHECK(std::count(keys.begin(), keys.end(), "w:80") == 1 && std::count(keys.begin(), keys.end(), "t:81") == 1,
                   "a preload picks the key per song");
             [store preloadNextPath:@"bandcamp://track/82"];
-            for (int i = 0; i < 100 && [src songsFetched].size() < 3; i++) SleepMs(20);
+            WaitUntil([&] { return [src songsFetched].size() >= 3; }, 10);
             CHECK([src songsFetched].count("w82") == 1, "preloadNextPath picks the key too");
         }
 
@@ -437,7 +457,7 @@ int main() {
             CHECK([store blockForSong:@"t:90" index:0 isCancelled:kNever] != nullptr, "a block");
             CHECK_EQ([src playbackResolves], 1, "a song being opened asks as playback");
             [store preloadPaths:@[@"bandcamp://track/91"]];
-            for (int i = 0; i < 100 && [src backgroundResolves] < 1; i++) SleepMs(20);
+            WaitUntil([&] { return [src backgroundResolves] >= 1; }, 10);
             CHECK_EQ([src backgroundResolves], 1, "a preload asks as background");
             CHECK(![store rateLimitedRecently], "no refusal so far");
         }
@@ -451,7 +471,8 @@ int main() {
             CHECK([store rateLimitedRecently], "the player can say why");
             std::vector<std::string> logged;
             [store preloadPaths:@[@"bandcamp://track/93", @"bandcamp://track/94"]];
-            SleepMs(300);
+            WaitUntil([&] { return [src resolveCount] >= 3; }, 10);
+            SleepMs(100);  // absence window: no further asks
             CHECK_EQ([src resolveCount], 3, "each preload asks once and is dropped");
             CHECK_EQ([src fetchCount], 0, "nothing downloaded");
             src.limited = NO;
@@ -462,24 +483,26 @@ int main() {
             src.limited = YES;
             BCStreamStore *store = MakeStore(src);
             [store preloadPaths:@[@"bandcamp://track/95"]];
-            SleepMs(200);
+            WaitUntil([&] { return [src resolveCount] >= 1; }, 10);
+            SleepMs(100);  // absence window: nothing may be flagged
             CHECK(![store rateLimitedRecently], "a dropped preload is not a playback failure");
         }
 
         g_context = "shutdown";
         {
             FakeSource *src = [FakeSource new];
-            src.fetchDelayMs = 300;
+            src.fetchDelayMs = 2000;
             BCStreamStore *store = MakeStore(src);
             [store preloadPaths:@[@"bandcamp://track/51", @"bandcamp://track/52", @"bandcamp://track/53",
                                   @"bandcamp://track/54"]];
             bcblock::Data waiting;
             std::thread waiter([&] { waiting = [store blockForSong:@"t:50" index:0 isCancelled:kNever]; });
-            SleepMs(50);
+            WaitUntil([&] { return [src songsFetched].count("t50") == 1; }, 10);
             const double start = Now();
             [store shutdown];
             waiter.join();
-            CHECK(Now() - start < 0.1, "waiting callers return at once");
+            // Shutdown releases waiters at once; without the fix they would wait for the 2 s fetch. Threshold sits between.
+            CHECK(Now() - start < 1.0, "waiting callers return at once");
             CHECK(waiting == nullptr, "with nothing");
             SleepMs(100);
             const int count = [src fetchCount];
@@ -493,14 +516,15 @@ int main() {
         g_context = "priority";
         {
             FakeSource *src = [FakeSource new];
-            src.fetchDelayMs = 200;
+            src.fetchDelayMs = 1000;
             BCStreamStore *store = MakeStore(src);
             CHECK([store blockForSong:@"t:9" index:0 isCancelled:kNever] != nullptr, "block 0 (starts read-ahead)");
             const double start = Now();
             bcblock::Data d = [store blockForSong:@"t:9" index:8 isCancelled:kNever];
             const double took = Now() - start;
             CHECK(DataMatches(d, 8 * bcblock::kBlock), "the awaited block");
-            CHECK(took < 0.35, "not queued behind read-ahead");
+            // Awaited block takes about one fetch (1 s); queued behind the 3 read-ahead slots it would take 2 s or more.
+            CHECK(took < 1.5, "not queued behind read-ahead");
         }
     }
     TEST_MAIN_END();
