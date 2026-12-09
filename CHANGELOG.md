@@ -4,6 +4,7 @@ All five components are released from this repo. Each has its own detailed `CHAN
 
 ## 2026-12-09
 
+- **MilkDrop Visualizer** 1.0.1: each launch starts with a preset not shown before, instead of the one showing at the last quit.
 - **Library Shell** 1.0.0: first release under this name (was ShellVanced).
 - **Player Bar** 1.0.0: first release under this name (was PlayVanced).
 - **Album Grid** 1.0.0: first release under this name (was AlbumViewVanced).

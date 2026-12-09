@@ -54,6 +54,10 @@ const double kFrameToleranceSeconds = 0.002;     // tick jitter allowance, so 60
 
 NSHashTable<MVVisualizerView *> *g_liveViews = nil;   // weak; for on_quit
 bool g_presetLocked = false;   // main thread; shared, so the lock follows the active renderer
+// Main thread. The preset showing now (full path, "" before the first load), recorded by
+// every load so a view taking over continues from it. This run only: a launch starts
+// with a preset not shown before (PresetCycle::startPick).
+NSString *g_sharedPreset = @"";
 
 // Presets shown in the current run, shared by every view and persisted in
 // MVShownFilePath() (main thread). Views export to it after each load and import
@@ -608,13 +612,13 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 }
 
 // Main thread. The preset follows the renderer: a view taking over shows the shared
-// current preset (MVLastPreset, recorded by every load) with an instant switch, continues
+// current preset (g_sharedPreset, recorded by every load) with an instant switch, continues
 // the cycle from there and adopts the shared lock. Inactive views never load presets.
 - (void)mv_adoptSharedPreset {
     if (_shutDown || !_cycle || _cycle->empty()) return;
     _cycle->setLocked(g_presetLocked);
     [self mv_importShown];
-    NSString *shared = MVLastPreset();
+    NSString *shared = g_sharedPreset;
     int idx = _cycle->indexOf(shared.UTF8String ?: "");
     BOOL adopt = idx >= 0 && milk::shouldAdoptSharedPreset((_currentPresetPath ?: @"").UTF8String ?: "",
                                                            shared.UTF8String ?: "") &&
@@ -1077,11 +1081,11 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         int keep = _cycle->indexOf(_currentPresetPath.UTF8String ?: "");
         if (keep >= 0 && _cycle->setCurrent(keep)) return;   // still showing a preset from the new list
     }
-    int last = _cycle->indexOf(MVLastPreset().UTF8String ?: "");
+    int last = _cycle->indexOf(g_sharedPreset.UTF8String ?: "");
     int idx;
     if (last >= 0 && _cycle->setCurrent(last)) idx = last;
     else if (last >= 0 && _cycle->isExcluded(last)) idx = _cycle->skipFailed(last);   // next usable one
-    else idx = _shuffle ? _cycle->randomAny() : _cycle->current();
+    else idx = _cycle->startPick();   // first load of this run (or a new folder): not shown before
     if (!_pm || !_isActiveRenderer) {
         _needsInitialLoad = YES;   // the first layer draw creates projectM and loads it
         return;
@@ -1225,7 +1229,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         ScopedCGL lock(_cgl);
         projectm_set_hard_cut_duration(_pm, [self mv_presetDueSeconds]);
     }
-    MVSetLastPreset(path);
+    g_sharedPreset = path ?: @"";
     // A frozen view repaints its still frame with the new preset.
     if (!_linkRunning && [self mv_currentState] == milk::RenderState::Frozen) {
         _frozenFramePending = YES;

@@ -16,7 +16,7 @@
 #define ALBUM_GRID_VERSION "1.0.0"
 
 // MilkDrop Visualizer (foo_vis_milkdrop)
-#define MILKDROP_VISUALIZER_VERSION "1.0.0"
+#define MILKDROP_VISUALIZER_VERSION "1.0.1"
 
 // Bandcamp (foo_bandcamp)
 #define BANDCAMP_VERSION "1.0.0"

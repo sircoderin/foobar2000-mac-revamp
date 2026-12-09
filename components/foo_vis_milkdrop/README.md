@@ -22,7 +22,7 @@ With "Keep to similar presets" on (default), changes stay within the current pre
 
 Experimental: set "Similar by" to "Preset settings" to instead pick, at random, one of the 5 unshown presets whose base settings (motion, echo, colours, wave style, custom shapes/waves, shaders) are closest to the current one; folders are used until those settings have been read in the background.
 
-Presets already shown are remembered across restarts (`~/Library/foobar2000-v2/milkdrop-shown.bin`), so similar and shuffle changes keep going through unseen ones until the whole pack has been shown; changing the preset folder starts fresh.
+Presets already shown are remembered across restarts (`~/Library/foobar2000-v2/milkdrop-shown.bin`), so similar and shuffle changes keep going through unseen ones until the whole pack has been shown; changing the preset folder starts fresh. Each launch also starts with an unseen preset: a random one with shuffle on, otherwise the next one in order.
 
 ## Transitions
 

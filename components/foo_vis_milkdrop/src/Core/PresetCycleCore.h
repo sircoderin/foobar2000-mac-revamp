@@ -55,7 +55,7 @@ struct PresetCycle {
     size_t size() const { return paths_.size(); }
     int current() const { return current_; }
     const std::string &pathAt(int idx) const { static const std::string none; return (idx >= 0 && idx < (int)paths_.size()) ? paths_[idx] : none; }
-    // Jumps to idx (e.g. restoring the last preset); false if out of range or failed.
+    // Jumps to idx (e.g. another view's preset on handover); false if out of range or failed.
     bool setCurrent(int idx) {
         if (idx < 0 || idx >= (int)paths_.size() || failed_[idx]) return false;
         current_ = idx;
@@ -113,8 +113,8 @@ struct PresetCycle {
     }
     bool isExcluded(int idx) const { return idx >= 0 && idx < (int)excluded_.size() && excluded_[idx]; }
 
-    // Shown set (persisted across restarts by the caller). Used by similar mode and
-    // shuffle/random picks; shownVersion() changes whenever the set does.
+    // Shown set (persisted across restarts by the caller). Used by startPick(), similar
+    // mode and shuffle/random picks; shownVersion() changes whenever the set does.
     std::vector<int> shownIndices() const {
         std::vector<int> r;
         for (int i = 0; i < (int)shown_.size(); i++) if (shown_[i]) r.push_back(i);
@@ -160,10 +160,33 @@ struct PresetCycle {
         return pickRandom(true);
     }
 
-    // A random preset from the whole list regardless of similar mode (initial pick).
-    int randomAny() {
-        if (paths_.empty()) return -1;
-        return pickRandom(true, false);   // the placeholder current was never shown
+    // The first preset of a launch: never one shown before (a new run starts when all
+    // were). Shuffle: random from the whole list regardless of similar mode; otherwise
+    // the first unshown in alphabetical order. The placeholder current was never shown,
+    // so it is a candidate like any other.
+    int startPick() {
+        auto collect = [&] {
+            std::vector<int> c;
+            for (int i = 0; i < (int)paths_.size(); i++)
+                if (!failed_[i] && !shown_[i]) c.push_back(i);
+            return c;
+        };
+        std::vector<int> cands = collect();
+        if (cands.empty()) {
+            std::fill(shown_.begin(), shown_.end(), false);
+            shownVersion_++;
+            cands = collect();
+        }
+        if (cands.empty()) return -1;
+        size_t k = 0;
+        if (shuffle_) {
+            std::uniform_int_distribution<size_t> d(0, cands.size() - 1);
+            k = d(rng_);
+        }
+        current_ = cands[k];
+        history_.clear();
+        markShown(current_);
+        return current_;
     }
 
     // Marks failedIndex as failed and moves to the next non-failed index after it.
@@ -194,6 +217,8 @@ struct PresetCycle {
     }
 
 private:
+    // Walks in order whatever was shown, but marks what it leaves and reaches, so the
+    // next launch's startPick() continues after them.
     int step(int dir, bool recordHistory) {
         int n = (int)paths_.size();
         int start = current_ < 0 ? 0 : current_;
@@ -201,7 +226,9 @@ private:
             int idx = (((start + dir * i) % n) + n) % n;
             if (!failed_[idx]) {
                 if (recordHistory && shuffle_) pushHistory(current_);
+                markShown(current_);
                 current_ = idx;
+                markShown(idx);
                 return current_;
             }
         }

@@ -88,12 +88,72 @@ int main() {
         CHECK_EQ(q.shownIndices().size(), 2, "after reset: previous current + new pick");
     }
 
-    g_context = "cycle-random-any-placeholder";
+    g_context = "start-shuffle-unshown-only";
     {
-        milk::PresetCycle q(pack, 3);
-        int idx = q.randomAny();
-        CHECK(!q.isShown(0) || idx == 0, "placeholder current not marked shown");
-        CHECK(q.isShown(idx), "initial pick marked");
+        std::set<int> got;
+        for (uint32_t seed = 1; seed <= 20; seed++) {
+            milk::PresetCycle q(pack, seed);
+            q.setShuffle(true);
+            q.setSimilar(true);
+            q.setShown({true, true, false, true, true, true, false});
+            int idx = q.startPick();
+            CHECK(idx == 2 || idx == 6, "a launch starts with a preset not shown before");
+            CHECK_EQ(q.current(), idx, "start is current");
+            CHECK(q.isShown(idx), "start marked shown");
+            got.insert(idx);
+        }
+        CHECK(got == std::set<int>({2, 6}), "random among the unshown, from any folder");
+    }
+
+    g_context = "start-shuffle-placeholder-eligible";
+    for (uint32_t seed = 1; seed <= 20; seed++) {
+        milk::PresetCycle q(pack, seed);
+        q.setShuffle(true);
+        q.setShown({false, true, true, true, true, true, true});
+        CHECK_EQ(q.startPick(), 0, "the only unshown preset, even at the placeholder index");
+    }
+
+    g_context = "start-skips-excluded";
+    for (uint32_t seed = 1; seed <= 20; seed++) {
+        milk::PresetCycle q(pack, seed);
+        q.setShuffle(true);
+        q.setShown({true, true, false, true, true, true, false});
+        q.setExcluded({false, false, true, false, false, false, false});
+        CHECK_EQ(q.startPick(), 6, "excluded preset never starts");
+    }
+
+    g_context = "start-all-shown-new-run";
+    for (uint32_t seed = 1; seed <= 20; seed++) {
+        milk::PresetCycle q(pack, seed);
+        q.setShuffle(true);
+        q.setShown(std::vector<bool>(pack.size(), true));
+        int idx = q.startPick();
+        CHECK(idx >= 0 && idx < (int)pack.size(), "starts anyway");
+        CHECK(q.shownIndices() == std::vector<int>({idx}), "new run holds only the start");
+    }
+
+    g_context = "start-sequential";
+    {
+        milk::PresetCycle q(pack, 1);
+        q.setShown({true, true, false, true, false, false, false});
+        CHECK_EQ(q.startPick(), 2, "first unshown in alphabetical order");
+    }
+
+    g_context = "sequential-marks-shown";
+    {
+        milk::PresetCycle q(pack, 1);
+        CHECK_EQ(q.startPick(), 0, "fresh pack starts at the top");
+        q.setShown(std::vector<bool>(pack.size(), false));   // a view import that predates the start's export
+        CHECK_EQ(q.next(), 1, "next in order");
+        CHECK(q.isShown(0) && q.isShown(1), "the preset left and the one reached are both marked");
+        CHECK_EQ(q.next(), 2, "next in order 2");
+
+        // The next launch continues after what this one showed.
+        std::vector<bool> flags(pack.size(), false);
+        for (int i : q.shownIndices()) flags[(size_t)i] = true;
+        milk::PresetCycle later(pack, 2);
+        later.setShown(flags);
+        CHECK_EQ(later.startPick(), 3, "next launch continues");
     }
 
     g_context = "cycle-sequential-unaffected";

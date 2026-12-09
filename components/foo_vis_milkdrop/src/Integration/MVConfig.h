@@ -50,10 +50,7 @@ void MVSetChangeOnBeat(BOOL on);
 double MVBlendSeconds(void);
 void MVSetBlendSeconds(double seconds);
 
-// ~/Library/foobar2000-v2/milkdrop-shown.bin (presets shown in the current run). Pure path; any thread.
+// ~/Library/foobar2000-v2/milkdrop-shown.bin (presets already shown, kept across restarts). Pure path; any thread.
 NSString *MVShownFilePath(void);
-
-NSString *MVLastPreset(void);   // full path, "" when none
-void MVSetLastPreset(NSString *path);
 
 NS_ASSUME_NONNULL_END

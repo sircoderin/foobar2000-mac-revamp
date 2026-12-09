@@ -20,7 +20,6 @@ const char *const kAutoAdvance  = "auto_advance_seconds"; // double
 const char *const kShuffle      = "shuffle";              // bool as int
 const char *const kSimilar      = "similar_presets";      // bool as int
 const char *const kSimilarBy    = "similar_by";           // int: 0 folder, 1 settings
-const char *const kLastPreset   = "last_preset";          // string
 const char *const kChangeOnBeat = "change_on_beat";       // bool as int
 const char *const kBlend        = "blend_seconds";        // double
 const char *const kAdvanceRand  = "auto_advance_random_seconds"; // double
@@ -213,9 +212,3 @@ NSString *MVShownFilePath(void) {
     return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/foobar2000-v2/milkdrop-shown.bin"];
 }
 
-NSString *MVLastPreset(void) { return getString(kLastPreset); }
-
-void MVSetLastPreset(NSString *path) {
-    if ([path ?: @"" isEqualToString:getString(kLastPreset)]) return;
-    setString(kLastPreset, path);   // internal bookkeeping: no change notification
-}
