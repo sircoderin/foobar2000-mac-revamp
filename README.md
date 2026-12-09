@@ -4,70 +4,64 @@ A Spotify-style makeover of foobar2000 v2 on macOS, in five components.
 
 ![Library Shell with Album Grid and Player Bar in foobar2000 on macOS](docs/screenshots/main-window.png)
 
-| Component | What it does |
-|-----------|--------------|
-| **Library Shell** | Sidebar with your playlists and artists, album, playlist, artist and Now Playing pages, back/forward navigation |
-| **Player Bar** | Now Playing bar with transport controls, progress, volume and Up Next queue; resumes playback after a restart |
-| **Album Grid** | Cover grid of your library, with search; hosted by Library Shell or used on its own |
-| **MilkDrop Visualizer** | MilkDrop presets as a layout element or a window (Apple Silicon only); ships without presets, see [its README](components/foo_vis_milkdrop/README.md#presets) |
-| **Bandcamp** | Your Bandcamp collection as albums you can stream and browse |
-
 ## Components
 
 ### Library Shell
 ![Library Shell artist page](docs/screenshots/library-shell.png)
 
-A sidebar and main page that turn foobar2000 into a library browser. Needs Album Grid for its album and artist pages.
+The main window: a "Your Library" sidebar beside a page area with back and forward navigation. Needs Album Grid.
 
-- **Your Library sidebar**: Playlists and artists with a filter, plus covers and song counts.
-- **Pages**: Album, playlist, artist (photo, Play and Shuffle) and Now Playing, with a full screen mode.
-- **Navigation**: Back and forward between pages, with ⌘[ and ⌘].
-- **Optional pages**: A Bandcamp page with Bandcamp installed, a Visualizer page (⌥⌘V) with MilkDrop Visualizer.
+- **Sidebar**: Albums at the top, then your playlists and artists, with a filter and a search.
+- **Pages**: Albums, a single album, a playlist, an artist (photo, Play and Shuffle) and Now Playing, which can go full screen.
+- **Keyboard**: ⌘[ and ⌘] go back and forward, ⌘1 opens Albums, ⌘F searches, ⌘N makes a new playlist.
+- **With the other components**: Bandcamp adds Bandcamp, Wishlist and record-label pages; MilkDrop Visualizer adds a Visualizer page (⌥⌘V).
 
 ### Player Bar
 ![Player Bar with the Up Next queue open](docs/screenshots/player-bar.png)
 
-A Now Playing bar for the bottom of the window.
+The playback bar along the bottom of the window.
 
-- **Controls**: Play, previous, next, shuffle, repeat, seek and volume, with keyboard shortcuts.
-- **Up Next**: A queue popover where you reorder, remove and clear; drop tracks on the bar to queue them.
-- **Resume after restart**: The playing track comes back paused at its position, with the queue.
+- **Controls**: Play/pause, previous, next, shuffle, repeat, seek and volume, with keyboard shortcuts.
+- **Up Next**: A queue you can reorder, remove from and clear; drop tracks on the bar to queue them.
+- **Resume after restart**: The track you were playing comes back paused at the same position, with its queue. If Queue Manager is installed, Player Bar leaves this to it.
 - **Background spectrum**: An optional analyser behind the bar, off by default.
 
 ### Album Grid
-A cover grid of your library, shown on its own or inside Library Shell (pictured at the top of this page).
+The cover grid behind Library Shell's Albums, artist and Bandcamp pages (pictured at the top). It also works as a panel on its own.
 
-- **Search**: Filters as you type; ⌘F or ⌘L focuses it in Library Shell.
-- **Play and queue**: Enter plays, Q adds to the queue; the context menu has Play Next and Add to Playlist.
-- **Bandcamp albums**: With Bandcamp installed, purchases show with a cloud or download marker.
+- **Search**: Filters as you type.
+- **Play and queue**: Double-click or Enter plays, Q queues; the right-click menu has Play Next, Add to Queue and Add to Playlist.
+- **Bandcamp albums**: On the Bandcamp page, albums already on your Mac are marked in green; elsewhere a cloud marks albums with streamed songs.
 
 ### MilkDrop Visualizer
 ![MilkDrop Visualizer as a Library Shell page](docs/screenshots/milkdrop-visualizer.png)
 
-MilkDrop visuals driven by the music that is playing. Apple Silicon only; ships without presets (see [setup](components/foo_vis_milkdrop/README.md#presets)).
+MilkDrop visuals that react to the music. Needs Apple Silicon. Presets are not included; see [where to get them](components/foo_vis_milkdrop/README.md#presets).
 
-- **Where it shows**: As a layout panel, a Library Shell page, or a standalone window (⇧⌥⌘V) that can go full screen.
-- **Preset keys**: → next, ← previous, R random, L lock the current preset.
-- **Similar presets**: Stays within the current preset's folder before moving on.
+- **Where it shows**: A Library Shell page, a layout panel, or its own window (⇧⌥⌘V) that can go full screen.
+- **Preset keys**: → next, ← previous, R random, L lock.
+- **Similar presets**: Goes through one preset folder before moving to a related one, and remembers what it has already shown.
 
 ### Bandcamp
 ![Bandcamp collection in Library Shell](docs/screenshots/bandcamp.png)
 
-Your Bandcamp collection inside foobar2000. Needs a Bandcamp account.
+Your Bandcamp purchases and wishlist inside foobar2000.
 
-- **Streaming**: Stream your purchases, with the next song preloaded.
-- **Local files first**: A purchased song you already own plays from your library.
-- **Wishlist**: Your public wishlist is listed and streamable; no login needed for it.
+- **Streaming**: Sign in to stream your purchases; the next song is preloaded.
+- **Local files first**: A purchase you already have in your library plays from your files.
+- **Wishlist**: Lists and streams your public wishlist, no sign-in needed.
+- **Labels**: The record labels of your purchases and wishlist get a sidebar filter and their own pages in Library Shell.
 
 ## Requirements
 
-- macOS 12 or newer
+- An Apple Silicon Mac with macOS 12 or newer
 - foobar2000 v2 for Mac
-- An Apple Silicon Mac. MilkDrop Visualizer runs only on Apple Silicon; the other four are universal builds that also run on Intel
+
+Library Shell, Player Bar, Album Grid and Bandcamp are universal builds and may also run on Intel Macs (untested). MilkDrop Visualizer needs Apple Silicon.
 
 ## Install
 
-Download the `.fb2k-component` files you want from the [latest release](https://github.com/sircoderin/foobar2000-mac-revamp/releases/latest). The core set is Library Shell, Album Grid and Player Bar (Library Shell's Albums page and every artist page are hosted Album Grid instances). MilkDrop Visualizer and Bandcamp are optional.
+Download the `.fb2k-component` files you want from the [latest release](https://github.com/sircoderin/foobar2000-mac-revamp/releases/latest). You need Library Shell, Album Grid and Player Bar; MilkDrop Visualizer and Bandcamp are optional.
 
 > The components are ad-hoc signed and not notarized by Apple.
 
@@ -82,18 +76,16 @@ The release also has `foobar2000-mac-revamp-layout.txt`: Library Shell above Pla
 1. Quit foobar2000.
 2. Back up `~/Library/foobar2000-v2/UI-Layout.txt` (for example copy it to `UI-Layout.txt.bak`).
 3. Replace it with the downloaded layout file, named `UI-Layout.txt`.
-4. Start foobar2000. In the Playback menu, turn off **Playback follows cursor**, so playback comes from Now Playing.
+4. Start foobar2000. In the Playback menu, turn off **Playback follows cursor**; with it on, foobar2000 plays from the focused playlist instead of Now Playing.
 
 To place elements by hand instead, use foobar2000's **Edit Layout ...** command, and add `library_shell`, `player_bar`, `album_grid` or `milkdrop_visualizer` (the display names work too).
 
-See [docs/library-shell.md](docs/library-shell.md) for the pages and shortcuts.
+See [docs/library-shell.md](docs/library-shell.md) for every page and shortcut.
 
-## Optional setup
+## Settings and privacy
 
-- **Artist photos**: Library Shell sends artist names (never track or album titles) to SoundCloud and Deezer to fetch artist photos; this happens by default. Spotify artist search is off unless you enable it below. See the privacy notes in [docs/library-shell.md](docs/library-shell.md).
-- **Resume after restart**: Player Bar restores your playing track, position and queue; it steps aside while Queue Manager is installed.
-- **Bandcamp**: sign in under Preferences, Tools, Bandcamp.
-- **Spotify artist search** (extra artist photos): add your Spotify API keys under Preferences, Display, Library Shell, and tick "Also use Spotify search".
+- **Artist photos**: Library Shell looks up artist photos on SoundCloud and Deezer by default, sending only artist names (never track or album titles). For more photos, add your Spotify API keys under Preferences, Display, Library Shell, and tick "Also use Spotify search". Details are in the privacy notes of [docs/library-shell.md](docs/library-shell.md).
+- **Bandcamp sign-in**: Preferences, Tools, Bandcamp.
 
 ## Building and contributing
 
