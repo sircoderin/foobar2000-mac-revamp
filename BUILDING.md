@@ -1,14 +1,12 @@
 # Building
 
-Needs a Mac with Xcode (and its command line tools), Ruby, and `cmake` (for the MilkDrop Visualizer's projectM build). `7z` is optional: `Scripts/ci/setup_sdk.sh` extracts the SDK with macOS's own `tar` first and falls back to `7z` or `7zz`.
+Needs a Mac with Xcode (and its command line tools), Ruby, `cmake` (for the MilkDrop Visualizer's projectM build), and an internet connection for the first build. `7z` is optional: the SDK is extracted with macOS's own `tar` first, falling back to `7z` or `7zz`.
 
 ## 1. SDK
 
-```bash
-Scripts/ci/setup_sdk.sh
-```
+The first build sets it up for you. When `SDK-2025-03-07/` at the repo root is missing or incomplete, a component's `Scripts/build.sh` runs `Scripts/ci/setup_sdk.sh`, which downloads the foobar2000 SDK, checks it against `Scripts/ci/sdk.sha256`, and builds its libraries there (a few minutes, once). Later builds find it and skip this. You can also run `Scripts/ci/setup_sdk.sh` on its own.
 
-Downloads the foobar2000 SDK, checks it against `Scripts/ci/sdk.sha256`, and builds its libraries into `SDK-2025-03-07/` at the repo root. It skips the work when the libraries already exist. The component build scripts find the SDK there. Do not set `FB2K_SDK_PATH` to an absolute path: the project generators do not cope with it.
+If you set `FB2K_SDK_PATH`, the build uses that SDK instead and skips the setup. Do not set it to an absolute path: the project generators do not cope with it.
 
 ## 2. One component
 

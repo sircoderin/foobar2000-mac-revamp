@@ -2,16 +2,18 @@
 #
 # setup_sdk.sh - download, verify, extract and build the foobar2000 SDK libraries.
 #
-# Usage: Scripts/ci/setup_sdk.sh [--dest DIR]   (default DIR: the repo root)
+# Usage: Scripts/ci/setup_sdk.sh [--dest DIR] [--check]   (default DIR: the repo root)
 #
 # Result: DIR/SDK-2025-03-07/ with its five static libraries built universal
 # (arm64 + x86_64) at the paths the component project generators link against.
 # Skips everything when all five libraries already exist. Reuses an already
 # extracted SDK; otherwise downloads into a fresh temp dir and checks the archive
 # against Scripts/ci/sdk.sha256 before extracting.
+# --check downloads and builds nothing: exit 0 when all five libraries exist, 1 otherwise.
 #
-# This is the one place that calls xcodebuild directly: components build only
-# through components/<name>/Scripts/build.sh.
+# components/<name>/Scripts/build.sh runs this when --check fails, so the first
+# component build sets up the SDK. This is the one place that calls xcodebuild
+# directly: components build only through components/<name>/Scripts/build.sh.
 
 set -euo pipefail
 
@@ -25,10 +27,12 @@ ARCHIVE="$SDK_NAME.7z"
 DEPLOYMENT_TARGET="12.0"
 
 DEST="$REPO_ROOT"
+CHECK_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dest) [ $# -ge 2 ] || { echo "error: --dest needs a directory" >&2; exit 1; }; DEST="$2"; shift 2 ;;
-    -h|--help) sed -n '3,15p' "$0"; exit 0 ;;
+    --check) CHECK_ONLY=1; shift ;;
+    -h|--help) sed -n '3,16p' "$0"; exit 0 ;;
     *) echo "error: unknown option: $1" >&2; exit 1 ;;
   esac
 done
@@ -76,6 +80,10 @@ verify_libs() {
   done
   return $bad
 }
+
+if [ "$CHECK_ONLY" = 1 ]; then
+  if all_libs_exist; then exit 0; else exit 1; fi
+fi
 
 if all_libs_exist; then
   echo "==> SDK libraries already built in $SDK_DIR; skipping."

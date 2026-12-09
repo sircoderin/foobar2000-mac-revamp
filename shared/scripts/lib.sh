@@ -43,6 +43,17 @@ BLUE='\033[0;34m'
 CYAN='\033[0;36m'
 NC='\033[0m'
 
+# The foobar2000 SDK is not in the repo. The first build downloads and builds it
+# into SDK-2025-03-07/ at the repo root with Scripts/ci/setup_sdk.sh; later builds
+# find it there. A build with FB2K_SDK_PATH set uses that SDK and skips this.
+ensure_sdk() {
+    [ -n "$FB2K_SDK_PATH" ] && return 0
+    local setup="$REPO_ROOT/Scripts/ci/setup_sdk.sh"
+    "$setup" --check && return 0
+    print_status "Setting up the foobar2000 SDK (first build only; downloads it)..."
+    "$setup"
+}
+
 # Print functions
 print_status() {
     echo -e "${BLUE}==>${NC} $1"
@@ -81,6 +92,11 @@ do_build() {
     cd "$PROJECT_DIR" || { print_error "Cannot enter project directory: $PROJECT_DIR"; return 1; }
 
     print_status "Building $PROJECT_NAME ($BUILD_CONFIG)"
+
+    if ! ensure_sdk; then
+        print_error "BUILD FAILED: foobar2000 SDK setup failed (see the output above)"
+        return 1
+    fi
 
     # Regenerate Xcode project if requested or if it doesn't exist
     if [ "$regenerate" = true ] || [ ! -d "$PROJECT_NAME.xcodeproj" ]; then

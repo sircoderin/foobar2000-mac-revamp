@@ -1,7 +1,8 @@
 # SDK and Version Configuration for foobar2000 macOS Extensions
 #
 # This file provides centralized SDK path and version configuration.
-# The SDK is NOT included in the repository - download from foobar2000.org
+# The SDK is not in the repository: Scripts/ci/setup_sdk.sh downloads and builds it,
+# and components/<name>/Scripts/build.sh runs that on the first build.
 #
 # Usage in generate_xcode_project.rb:
 #   require_relative '../../../shared/sdk_config'
@@ -29,40 +30,6 @@ module Fb2kSdk
     # Components are at: PROJECT_ROOT/components/foo_*/
     # So ../../ gets us to PROJECT_ROOT
     "../../#{DEFAULT_SDK_DIR}"
-  end
-
-  def self.absolute_path
-    if ENV['FB2K_SDK_PATH'] && !ENV['FB2K_SDK_PATH'].empty?
-      File.expand_path(ENV['FB2K_SDK_PATH'])
-    else
-      # Compute from this file's location
-      project_root = File.expand_path('../../', __dir__)
-      File.join(project_root, DEFAULT_SDK_DIR)
-    end
-  end
-
-  def self.validate!
-    sdk_path = absolute_path
-    unless File.directory?(sdk_path)
-      puts "ERROR: SDK not found at: #{sdk_path}"
-      puts ""
-      puts "Download the foobar2000 SDK from foobar2000.org and extract to:"
-      puts "  #{sdk_path}"
-      puts ""
-      puts "Or set the FB2K_SDK_PATH environment variable:"
-      puts "  export FB2K_SDK_PATH=\"/path/to/your/SDK\""
-      exit 1
-    end
-
-    # Check for built SDK libraries
-    sdk_lib = File.join(sdk_path, "foobar2000/SDK/build/Release/libfoobar2000_SDK.a")
-    unless File.exist?(sdk_lib)
-      puts "WARNING: SDK libraries not built. Run the SDK build first:"
-      puts "  cd #{sdk_path}"
-      puts "  # Build SDK projects in Xcode"
-    end
-
-    sdk_path
   end
 end
 
