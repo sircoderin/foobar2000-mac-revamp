@@ -236,7 +236,7 @@ int main() {
             CHECK([store sizeForSong:@"t:5" size:&sz isCancelled:kNever], "size");
             bcblock::Data other;
             std::thread waiter([&] { other = [store blockForSong:@"t:5" index:4 isCancelled:kNever]; });
-            WaitUntil([&] { return [src fetchCountForFirst:4 * bcblock::kBlock] >= 1; }, 10);
+            CHECK(WaitUntil([&] { return [src fetchCountForFirst:4 * bcblock::kBlock] >= 1; }, 10), "the fetch of block 4 started");
             const double start = Now();
             const double deadline = start + 0.02;
             bcblock::Data got = [store blockForSong:@"t:5" index:4 isCancelled:^BOOL { return Now() > deadline; }];
@@ -266,15 +266,10 @@ int main() {
                 NSMutableArray *paths = [NSMutableArray array];
                 for (int i = 0; i < 30; i++) [paths addObject:[NSString stringWithFormat:@"bandcamp://track/%d", 1000 + batch * 30 + i]];
                 [store preloadPaths:paths];
-                int last = -1, stable = 0;
-                for (int i = 0; i < 2000 && stable < 5; i++) {
-                    SleepMs(10);
-                    int c = [src fetchCount];
-                    stable = (c == last) ? stable + 1 : 0;
-                    last = c;
-                }
+                CHECK(WaitUntil([&] { return [src songsFetched].size() >= (size_t)(batch + 1) * 30; }, 10), "batch preloaded");
             }
             CHECK_EQ([src songsFetched].size(), 600, "600 songs preloaded");
+            WaitForQuiet([&] { return [src fetchCount]; }, 0.2, 10);  // preload read-ahead settles
             const int before = [src fetchCount];
             const uint64_t blocks = (kFileSize + bcblock::kBlock - 1) / bcblock::kBlock;
             for (size_t i = 0; i < blocks; i++)
@@ -497,7 +492,7 @@ int main() {
                                   @"bandcamp://track/54"]];
             bcblock::Data waiting;
             std::thread waiter([&] { waiting = [store blockForSong:@"t:50" index:0 isCancelled:kNever]; });
-            WaitUntil([&] { return [src songsFetched].count("t50") == 1; }, 10);
+            CHECK(WaitUntil([&] { return [src songsFetched].count("t50") == 1; }, 10), "the waiter's fetch started");
             const double start = Now();
             [store shutdown];
             waiter.join();
