@@ -1,6 +1,6 @@
 # MilkDrop Visualizer (foo_vis_milkdrop)
 
-Part of [foobar2000-mac-shell](https://github.com/sircoderin/foobar2000-mac-shell).
+Part of [foobar2000-mac-revamp](https://github.com/sircoderin/foobar2000-mac-revamp).
 
 **[Changelog](CHANGELOG.md)**
 

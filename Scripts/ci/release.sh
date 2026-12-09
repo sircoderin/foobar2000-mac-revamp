@@ -24,7 +24,7 @@ source "$SCRIPT_DIR/components.sh"
 source "$SCRIPT_DIR/release_lib.sh"
 
 DATE_TAG_RE='^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$'
-LAYOUT="layouts/foobar2000-mac-shell-layout.txt"
+LAYOUT="layouts/foobar2000-mac-revamp-layout.txt"
 
 die() { echo "error: $*" >&2; exit 1; }
 warn() {

@@ -1,6 +1,6 @@
 # foo_album_grid
 
-Part of [foobar2000-mac-shell](https://github.com/sircoderin/foobar2000-mac-shell).
+Part of [foobar2000-mac-revamp](https://github.com/sircoderin/foobar2000-mac-revamp).
 
 Album-first library browser with cover thumbnails and quick queue/play actions.
 

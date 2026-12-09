@@ -1,6 +1,6 @@
 # foo_player_bar
 
-Part of [foobar2000-mac-shell](https://github.com/sircoderin/foobar2000-mac-shell).
+Part of [foobar2000-mac-revamp](https://github.com/sircoderin/foobar2000-mac-revamp).
 
 Now Playing bar with transport controls, progress/seek, volume, and quick queue-drop behavior.
 

@@ -19,7 +19,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright (c) 2026 foobar2000-mac-shell contributors. MIT License.</string>
+	<string>Copyright (c) 2026 foobar2000-mac-revamp contributors. MIT License.</string>
 	<key>NSPrincipalClass</key>
 	<string></string>
 	<key>NSAccessibilityRole</key>

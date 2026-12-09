@@ -1,6 +1,6 @@
-# foobar2000 Mac Shell
+# foobar2000 Mac Revamp
 
-A Spotify-style shell for foobar2000 v2 on macOS, made of five components.
+A Spotify-style makeover of foobar2000 v2 on macOS, in five components.
 
 <!-- ![Screenshot](docs/screenshot.png) -->
 
@@ -20,7 +20,7 @@ A Spotify-style shell for foobar2000 v2 on macOS, made of five components.
 
 ## Install
 
-Download the `.fb2k-component` files you want from the [latest release](https://github.com/sircoderin/foobar2000-mac-shell/releases/latest). The core set is Library Shell, Album Grid and Player Bar (Library Shell's Albums page and every artist page are hosted Album Grid instances). MilkDrop Visualizer and Bandcamp are optional.
+Download the `.fb2k-component` files you want from the [latest release](https://github.com/sircoderin/foobar2000-mac-revamp/releases/latest). The core set is Library Shell, Album Grid and Player Bar (Library Shell's Albums page and every artist page are hosted Album Grid instances). MilkDrop Visualizer and Bandcamp are optional.
 
 > The components are ad-hoc signed and not notarized by Apple.
 
@@ -30,7 +30,7 @@ Download the `.fb2k-component` files you want from the [latest release](https://
 
 ### Apply the layout
 
-The release also has `foobar2000-mac-shell-layout.txt`: Library Shell above Player Bar (the same file is in this repo as `layouts/foobar2000-mac-shell-layout.txt`).
+The release also has `foobar2000-mac-revamp-layout.txt`: Library Shell above Player Bar (the same file is in this repo as `layouts/foobar2000-mac-revamp-layout.txt`).
 
 1. Quit foobar2000.
 2. Back up `~/Library/foobar2000-v2/UI-Layout.txt` (for example copy it to `UI-Layout.txt.bak`).

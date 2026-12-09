@@ -4,9 +4,9 @@
 // Common branding and about page macro for all foobar2000 macOS components
 //
 
-#define COMPONENT_SOURCE_URL "https://github.com/sircoderin/foobar2000-mac-shell"
+#define COMPONENT_SOURCE_URL "https://github.com/sircoderin/foobar2000-mac-revamp"
 #define COMPONENT_CREDIT "Builds on Jenda Legenda's fb2k-components-mac-suite (MIT)."
-#define COMPONENT_COPYRIGHT "Copyright (c) 2026 foobar2000-mac-shell contributors"
+#define COMPONENT_COPYRIGHT "Copyright (c) 2026 foobar2000-mac-revamp contributors"
 
 //
 // Macro for DECLARE_COMPONENT_VERSION with unified branding

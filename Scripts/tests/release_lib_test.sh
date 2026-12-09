@@ -121,7 +121,7 @@ VH
       "$(display_of "$n")" "$(display_of "$n")" > "$r/components/$n/CHANGELOG.md"
     make_pkg "$r" "$n" 1.0.0
   done
-  echo "splitter horizontal style=thin" > "$r/layouts/foobar2000-mac-shell-layout.txt"
+  echo "splitter horizontal style=thin" > "$r/layouts/foobar2000-mac-revamp-layout.txt"
   echo "dist/" > "$r/.gitignore"
   "$REAL_GIT" -C "$r" add -A
   "$REAL_GIT" -C "$r" commit -q -m "fixture"
@@ -288,7 +288,7 @@ stale_draft_is_replaced() {
   p="$(line_of 'git push --atomic origin' "$LOG")"
   [ "$d" -gt 0 ] && [ "$c" -gt "$d" ] && [ "$e" -gt "$c" ] && [ "$p" -gt "$e" ] || { cat "$LOG"; return 1; }
   grep -F 'gh release create' "$LOG" | grep -qF -- '--draft' || return 1
-  grep -F 'gh release create' "$LOG" | grep -qF "foobar2000-mac-shell-layout.txt" || return 1
+  grep -F 'gh release create' "$LOG" | grep -qF "foobar2000-mac-revamp-layout.txt" || return 1
 }
 
 dry_run_publishes_nothing() {
@@ -373,7 +373,7 @@ orphan_plus_bump_ships_all_five() {
   for n in $NAMES; do
     printf '%s\n' "$create" | grep -qF "/$n.fb2k-component" || { echo "  $n missing: $create"; return 1; }
   done
-  printf '%s\n' "$create" | grep -qF "/foobar2000-mac-shell-layout.txt" || return 1
+  printf '%s\n' "$create" | grep -qF "/foobar2000-mac-revamp-layout.txt" || return 1
   grep -qxF 'git push --atomic origin refs/tags/foo_library_shell-v1.1.0' "$LOG" || { cat "$LOG"; return 1; }
   return 0
 }

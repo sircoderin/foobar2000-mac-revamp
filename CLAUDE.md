@@ -1,4 +1,4 @@
-# foobar2000 Mac Shell
+# foobar2000 Mac Revamp
 
 Five foobar2000 v2 for Mac components in one repo.
 
