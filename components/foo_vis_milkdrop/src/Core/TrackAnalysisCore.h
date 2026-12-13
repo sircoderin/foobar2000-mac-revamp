@@ -181,13 +181,22 @@ private:
 };
 
 // Per-frame band energies and full-band spectral flux.
+// Non-owning view of the (decimated) input samples.
+struct Samples {
+    const float *data;
+    size_t count;
+    size_t size() const { return count; }
+    bool empty() const { return count == 0; }
+    float operator[](size_t i) const { return data[i]; }
+};
+
 struct Frames {
     std::vector<float> low, mid, high, full, flux;
     size_t size() const { return low.size(); }
 };
 
 // False when aborted.
-inline bool computeFrames(const std::vector<float> &x, double rate, const std::function<bool()> &aborted,
+inline bool computeFrames(Samples x, double rate, const std::function<bool()> &aborted,
                           Frames *out) {
     const size_t n = kFftSize, bins = n / 2 + 1;
     const size_t count = x.empty() ? 0 : (x.size() - 1) / kHop + 1;
@@ -258,7 +267,7 @@ inline bool computeFrames(const std::vector<float> &x, double rate, const std::f
 
 // dB energy of the low-passed signal per kRefineBlock samples, for placing
 // kicks more finely than the analysis frames allow.
-inline std::vector<double> fineKickEnvelope(const std::vector<float> &x, double rate) {
+inline std::vector<double> fineKickEnvelope(Samples x, double rate) {
     const double a = 1.0 - std::exp(-2 * kPi * kRefineLowPassHz / rate);
     std::vector<double> db(x.size() / kRefineBlock);
     double lp1 = 0, lp2 = 0;
@@ -481,18 +490,21 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
     TrackMap map;
     map.durationSeconds = (double)frames / sampleRate;
 
-    // Decimate with a box average.
+    // Decimate with a box average. Factor 1 with all-finite input is used in
+    // place, without a copy.
     const size_t factor = (size_t)std::max(1L, std::lround(sampleRate / kInternalRate));
     const double rate = sampleRate / (double)factor;
-    std::vector<float> x(frames / factor);
-    for (size_t i = 0; i < x.size(); i++) {
+    const bool inPlace = factor == 1 && std::all_of(mono, mono + frames, [](float v) { return std::isfinite(v); });
+    std::vector<float> decimated(inPlace ? 0 : frames / factor);
+    for (size_t i = 0; i < decimated.size(); i++) {
         double s = 0;
         for (size_t k = 0; k < factor; k++) {
             float v = mono[i * factor + k];
             s += std::isfinite(v) ? v : 0.0f;
         }
-        x[i] = (float)(s / (double)factor);
+        decimated[i] = (float)(s / (double)factor);
     }
+    const Samples x = inPlace ? Samples{mono, frames} : Samples{decimated.data(), decimated.size()};
 
     Frames fr;
     if (!computeFrames(x, rate, stop, &fr) || stop()) return TrackMap{};
