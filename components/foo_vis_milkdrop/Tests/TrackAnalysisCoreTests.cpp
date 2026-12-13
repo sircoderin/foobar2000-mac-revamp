@@ -165,6 +165,83 @@ void dropStrength() {
     }
 }
 
+// A 50 Hz boom like the kick, added at `at` seconds.
+void addBoom(std::vector<float> &audio, double sr, double at) {
+    for (size_t i = (size_t)(at * sr); i < audio.size() && i < (size_t)((at + 0.3) * sr); i++) {
+        double t = (double)i / sr - at;
+        audio[i] += (float)(std::sin(2 * 3.14159265358979323846 * 50 * t) * std::exp(-t / 0.09));
+    }
+}
+
+void offGridBoom() {
+    const double period = 60.0 / 175;
+    for (double off : {0.3, 0.5}) {
+        g_context = "boom " + std::to_string(off) + " beat off the grid in a pause";
+        SynthSpec spec;
+        spec.bars = 64;
+        spec.kickOff = {{24, 4}};
+        std::vector<double> downbeats;
+        std::vector<float> audio = synthesize(spec, &downbeats);
+        addBoom(audio, spec.sampleRate, downbeats[25] + (1 + off) * period);
+        vj::TrackMap map = analyze(audio, spec.sampleRate);
+        double worst = worstBarError(map, downbeats);
+        printf("  boom %.1f beat off-grid: worst bar error %.1f ms, drops {%s}\n", off, worst * 1000,
+               join(dropBars(map)).c_str());
+        CHECK(worst <= 0.040, "a lone boom does not bend the bar grid");
+        CHECK(dropBars(map) == std::vector<int>({28}), "the drop after the pause");
+    }
+}
+
+void leadIn() {
+    const double period = 60.0 / 175;
+    for (double lead : {0.6, 0.8}) {
+        g_context = "lead-in of " + std::to_string(lead) + " beat";
+        SynthSpec spec;
+        spec.bars = 64;
+        std::vector<double> downbeats;
+        std::vector<float> audio = synthesize(spec, &downbeats);
+        size_t pad = (size_t)(lead * period * spec.sampleRate);
+        audio.insert(audio.begin(), pad, 0.0f);
+        for (double &d : downbeats) d += (double)pad / spec.sampleRate;
+        vj::TrackMap map = analyze(audio, spec.sampleRate);
+        double worst = worstBarError(map, downbeats);
+        printf("  %.1f beat lead-in: bars %zu, first bar %.3f s (true %.3f), worst bar error %.1f ms\n", lead,
+               map.barStarts.size(), map.barStarts.empty() ? -1.0 : map.barStarts[0], downbeats[0], worst * 1000);
+        CHECK_EQ(map.barStarts.size(), 64, "no phantom bar in the silence before the music");
+        CHECK(worst <= 0.040, "bar starts on the downbeats");
+    }
+}
+
+void silentIntroDrop() {
+    g_context = "silent intro";
+    SynthSpec spec;
+    spec.bpmStart = spec.bpmEnd = 205;
+    spec.bars = 180;
+    spec.kickOff = {{0, 16}, {100, 4}};
+    std::vector<double> downbeats;
+    std::vector<float> audio = synthesize(spec, &downbeats);
+    scaleBars(audio, spec.sampleRate, downbeats, 0, 16, 0.0f);    // silence, not hats
+    scaleBars(audio, spec.sampleRate, downbeats, 104, 108, 2.0f); // the mid-track return is 6 dB louder
+    vj::TrackMap map = analyze(audio, spec.sampleRate);
+    printf("  silent intro: drops");
+    for (const vj::Drop &d : map.drops) printf(" %d (%.1f dB)", d.bar, d.strength);
+    printf(", biggest %d\n", map.biggestDrop);
+    CHECK(dropBars(map) == std::vector<int>({16, 104}), "drops at the intro end and after the pause");
+    CHECK(map.biggestDrop == 1, "the louder mid-track return is the biggest drop");
+    CHECK(!map.drops.empty() && map.drops[0].strength < 60, "the intro drop is not measured from the dB floor");
+}
+
+void biggestDropChoice() {
+    g_context = "biggest drop choice";
+    using vj::analysis_detail::biggestDrop;
+    // The tie band is measured from the strongest drop, so it does not chain.
+    CHECK_EQ(biggestDrop({{10, 11.0}, {20, 10.6}, {30, 10.2}}, {2, 4, 8}), 1, "within 0.5 dB of the strongest");
+    CHECK_EQ(biggestDrop({{10, 11.0}, {20, 10.6}, {30, 10.55}}, {2, 4, 8}), 2, "longest pause among the tied");
+    CHECK_EQ(biggestDrop({{10, 12.0}, {20, 10.0}}, {2, 8}), 0, "strength outranks pause length");
+    CHECK_EQ(biggestDrop({{10, 5.0}, {20, 5.0}}, {4, 4}), 0, "full tie: the earliest");
+    CHECK_EQ(biggestDrop({}, {}), -1, "no drops");
+}
+
 void notSteady() {
     g_context = "review focus 1";
     {
@@ -256,6 +333,10 @@ int main() {
     oneBarGaps();
     texture();
     dropStrength();
+    offGridBoom();
+    leadIn();
+    silentIntroDrop();
+    biggestDropChoice();
 
     TEST_MAIN_END();
 }

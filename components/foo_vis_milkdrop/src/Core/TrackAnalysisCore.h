@@ -45,7 +45,7 @@ constexpr size_t kAbortCheckFrames = 256;  // analysis frames between polls of t
 // Kick presence (per bar, and per beat for the grid anchors).
 constexpr double kKickPercentile = 0.90;
 constexpr double kKickThresholdDb = 6;     // kick when the low-band level is within this of the track's 90th percentile
-constexpr double kKickMinShareDb = -20;    // ... and the low band is no more than this below the full band (a pure tone or silence is no kick)
+constexpr double kKickMinShareDb = -20;    // ... and the low band is no more than this below the full band (a pure tone is no kick)
 
 // Beat grid.
 constexpr int kBeatsPerBar = 4;
@@ -59,13 +59,19 @@ constexpr double kSingleStepTolerance = 0.25;  // an anchor interval within 1 +-
 constexpr int kMinAnchors = 8;             // fewer kick-anchored beats: use the tracker's beats as they are
 constexpr int kLocalPeriodSteps = 8;       // one-beat intervals each side used to count the beats in a gap
 constexpr int kFitAnchors = 64;            // anchors fitted to extend the grid through intro and outro
-constexpr double kGridEdgeSlack = 0.5;     // beat periods: grid beats from -slack to duration - slack
+constexpr double kGridEdgeSlack = 0.5;     // beat periods: the grid ends before duration - slack; extended beats keep this distance from anchored ones
+constexpr double kGridStartSlackSec = 0.02;   // the grid starts no earlier than this before 0
+constexpr int kAnchorRunBeats = 4;         // one-beat anchor steps that make a steady run
+constexpr double kAnchorOnGridTolerance = 0.1;  // beats: an anchor outside a steady run must lie this close to its grid
+constexpr double kFitPeriodMinRatio = 0.5, kFitPeriodMaxRatio = 2.0;  // fitted periods outside this x the median are ignored
 
 // Structure.
 constexpr int kSteadyRunBars = 4;          // intro ends at the first run of this many kick bars, outro starts after the last
 constexpr int kDropMinPauseBars = 2;
 constexpr int kDropStrengthBars = 2;       // strength: full-band dB, this many bars after vs before
-constexpr double kDropTieDb = 0.5;         // strengths this close tie; the longer pause before wins
+constexpr double kDropTieDb = 0.5;         // strengths this close to the strongest tie; the longer pause before wins
+constexpr double kDropFloorPercentile = 0.10;  // a drop's "before" level is at least this percentile of the non-silent no-kick bar levels
+constexpr double kSilenceGateDb = 60;      // bars this far below the 90th-percentile full-band level are silent
 constexpr int kNoveltyHalfWidthBars = 8;
 constexpr double kNoveltySigmaBars = 4;    // Gaussian taper of the novelty kernel, so the peak sits on the change
 constexpr double kNoveltyMinStdDb = 1;     // z-score floor: a level that barely moves is not amplified into noise
@@ -334,23 +340,54 @@ inline Grid beatGrid(const BeatTrack &bt, const Frames &frames, double fps, cons
     }
     const double kickLevel = percentile(level, kKickPercentile) - kKickThresholdDb;
 
-    std::vector<double> anchors;
+    std::vector<double> candidates;
     for (size_t i = 0; i < bt.beats.size(); i++) {
         if (level[i] < kickLevel || share[i] < kKickMinShareDb) continue;
         double t = refineBeat(bt.beats[i], fineDb, rate);
-        if (!anchors.empty() && t - anchors.back() < kAnchorMinSpacing * period0) continue;
-        anchors.push_back(t);
+        if (!candidates.empty() && t - candidates.back() < kAnchorMinSpacing * period0) continue;
+        candidates.push_back(t);
+    }
+    auto isSingle = [&](const std::vector<double> &a, size_t j) {  // a[j-1] -> a[j] is one beat
+        return std::fabs((a[j] - a[j - 1]) / period0 - 1.0) < kSingleStepTolerance;
+    };
+    std::vector<double> singles;
+    for (size_t j = 1; j < candidates.size(); j++)
+        if (isSingle(candidates, j)) singles.push_back(candidates[j] - candidates[j - 1]);
+    const double period = singles.empty() ? period0 : median(singles);
+
+    // A lone low-band hit (a boom or tom in a breakdown) must not bend the
+    // grid: an anchor in a run of fewer than kAnchorRunBeats one-beat steps
+    // is kept only when it lies on the grid of the nearest steady run (the
+    // previous one, else the next one).
+    std::vector<size_t> runStart(candidates.size()), runLength(candidates.size());
+    for (size_t i = 0; i < candidates.size();) {
+        size_t e = i + 1;
+        while (e < candidates.size() && isSingle(candidates, e)) e++;
+        for (size_t k = i; k < e; k++) {
+            runStart[k] = i;
+            runLength[k] = e - i;
+        }
+        i = e;
+    }
+    auto steady = [&](size_t i) { return runLength[i] >= (size_t)kAnchorRunBeats; };
+    std::vector<double> anchors;
+    for (size_t i = 0; i < candidates.size(); i++) {
+        if (!steady(i)) {
+            long ref = -1;
+            for (long k = (long)runStart[i] - 1; k >= 0 && ref < 0; k--)
+                if (steady((size_t)k)) ref = k;
+            for (size_t k = runStart[i] + runLength[i]; k < candidates.size() && ref < 0; k++)
+                if (steady(k)) ref = (long)k;
+            if (ref >= 0) {
+                double beatsAway = std::fabs(candidates[i] - candidates[(size_t)ref]) / period;
+                if (std::fabs(beatsAway - std::round(beatsAway)) > kAnchorOnGridTolerance) continue;
+            }
+        }
+        anchors.push_back(candidates[i]);
     }
     const size_t A = anchors.size();
     if (A < (size_t)kMinAnchors) return grid;
-
-    auto single = [&](size_t j) {  // interval anchors[j-1] -> anchors[j] is one beat
-        return std::fabs((anchors[j] - anchors[j - 1]) / period0 - 1.0) < kSingleStepTolerance;
-    };
-    std::vector<double> singles;
-    for (size_t j = 1; j < A; j++)
-        if (single(j)) singles.push_back(anchors[j] - anchors[j - 1]);
-    const double period = singles.empty() ? period0 : median(singles);
+    auto single = [&](size_t j) { return isSingle(anchors, j); };
 
     // Inside: anchors kept, gaps re-spaced evenly with the local beat count.
     std::vector<double> beats{anchors[0]};
@@ -373,7 +410,7 @@ inline Grid beatGrid(const BeatTrack &bt, const Frames &frames, double fps, cons
     }
 
     // Outside: along lines fitted to the first and last anchors.
-    auto sanePeriod = [&](double p) { return p > 0.5 * period && p < 2.0 * period ? p : period; };
+    auto sanePeriod = [&](double p) { return p > kFitPeriodMinRatio * period && p < kFitPeriodMaxRatio * period ? p : period; };
     const size_t fit = std::min(A, (size_t)kFitAnchors);
     double c, p;
     fitLine(anchorIndex, anchors, 0, fit, &c, &p);
@@ -381,7 +418,7 @@ inline Grid beatGrid(const BeatTrack &bt, const Frames &frames, double fps, cons
     std::vector<double> head;
     for (int j = -1;; j--) {
         double t = c + p * j;
-        if (!(t > -kGridEdgeSlack * p)) break;
+        if (!(t > -kGridStartSlackSec)) break;  // no phantom beat in the silence before the music
         if (t < beats.front() - kGridEdgeSlack * p) head.push_back(t);
     }
     std::reverse(head.begin(), head.end());
@@ -397,13 +434,15 @@ inline Grid beatGrid(const BeatTrack &bt, const Frames &frames, double fps, cons
     if (!beats.empty() && beats.front() < 0) beats.front() = 0;
 
     // Bar phase: the beat position (mod 4) where the kick most often returns
-    // after a bar or more without it; ties -> 0.
+    // after a bar or more without it; ties -> 0. With no return at all the
+    // first kick starts a bar.
     int votes[kBeatsPerBar] = {0, 0, 0, 0};
     for (size_t i = 0; i < A; i++) {
         int missing = i == 0 ? anchorIndex[0] : anchorIndex[i] - anchorIndex[i - 1] - 1;
         if (missing >= kBeatsPerBar) votes[anchorIndex[i] % kBeatsPerBar]++;
     }
     int phase = 0;
+    if (*std::max_element(votes, votes + kBeatsPerBar) == 0) phase = anchorIndex[0] % kBeatsPerBar;
     for (int k = 1; k < kBeatsPerBar; k++)
         if (votes[k] > votes[phase]) phase = k;
 
@@ -414,6 +453,20 @@ inline Grid beatGrid(const BeatTrack &bt, const Frames &frames, double fps, cons
     const int span = anchorIndex.back() - anchorIndex.front();
     grid.period = span > 0 ? (anchors.back() - anchors.front()) / span : period;
     return grid;
+}
+
+// The strongest drop; among drops within kDropTieDb of it, the one with the
+// longest pause before (then the earliest). -1 when there are none.
+inline int biggestDrop(const std::vector<Drop> &drops, const std::vector<int> &pauseBefore) {
+    if (drops.empty()) return -1;
+    double strongest = drops[0].strength;
+    for (const Drop &d : drops) strongest = std::max(strongest, d.strength);
+    int best = -1;
+    for (size_t i = 0; i < drops.size(); i++) {
+        if (drops[i].strength < strongest - kDropTieDb) continue;
+        if (best < 0 || pauseBefore[i] > pauseBefore[(size_t)best]) best = (int)i;
+    }
+    return best;
 }
 
 } // namespace analysis_detail
@@ -505,12 +558,22 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
 
     // Pauses and drops.
     std::vector<int> pauseBefore;  // pause length before each drop
+    // A silent intro must not give its drop a jump from the dB floor: the
+    // level before a drop is at least the kDropFloorPercentile level of the
+    // non-silent bars without kick (over all bars it would be a kick level
+    // whenever pauses are rare, and every drop would measure ~0 dB).
+    const double silence = percentile(full, kKickPercentile) - kSilenceGateDb;
+    std::vector<double> quiet;
+    for (int b = 0; b < n; b++)
+        if (!map.kick[b] && full[b] >= silence) quiet.push_back(full[b]);
+    const double beforeFloor = quiet.empty() ? silence : percentile(quiet, kDropFloorPercentile);
     auto addDrop = [&](int bar, int pause) {
         double after = 0, before = 0;
         int na = 0, nb = 0;
         for (int b = bar; b < std::min(n, bar + kDropStrengthBars); b++, na++) after += fullEnergy[b];
         for (int b = std::max(0, bar - kDropStrengthBars); b < bar; b++, nb++) before += fullEnergy[b];
-        map.drops.push_back({bar, toDb(after / std::max(1, na)) - toDb(before / std::max(1, nb))});
+        double beforeDb = std::max(beforeFloor, toDb(before / std::max(1, nb)));
+        map.drops.push_back({bar, toDb(after / std::max(1, na)) - beforeDb});
         pauseBefore.push_back(pause);
     };
     if (map.introEndBar >= kDropMinPauseBars) addDrop(map.introEndBar, map.introEndBar);
@@ -522,13 +585,7 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
         if (e - b >= kDropMinPauseBars) addDrop(e, e - b);
         b = e;
     }
-    for (size_t i = 0; i < map.drops.size(); i++) {
-        if (map.biggestDrop < 0) { map.biggestDrop = 0; continue; }
-        const Drop &best = map.drops[(size_t)map.biggestDrop];
-        double diff = map.drops[i].strength - best.strength;
-        if (diff > kDropTieDb || (std::fabs(diff) <= kDropTieDb && pauseBefore[i] > pauseBefore[(size_t)map.biggestDrop]))
-            map.biggestDrop = (int)i;
-    }
+    map.biggestDrop = biggestDrop(map.drops, pauseBefore);
 
     // Texture changes: peaks of a Gaussian-tapered novelty curve over the
     // z-scored band levels.
