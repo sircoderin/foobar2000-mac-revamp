@@ -20,6 +20,7 @@
 #import "../Integration/MVAudioFeed.h"
 #import "../Integration/MVConfig.h"
 #import "../Integration/MVTrackAnalyzer.h"
+#import "../Integration/MVStructureFollower.h"
 #import <QuartzCore/QuartzCore.h>
 #import <OpenGL/OpenGL.h>
 #import <OpenGL/gl3.h>
@@ -1283,6 +1284,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 void MVVisualizerShutdownAll(void) {
     g_mvShutDown.store(true);
     [[MVTrackAnalyzer shared] shutdown];   // aborts a decode blocked inside the SDK
+    [[MVStructureFollower shared] shutdown];   // play callback, director
     MVSaveShown(true);
     for (MVVisualizerView *view in g_liveViews.allObjects) [view mv_shutdown];
 }

@@ -28,6 +28,9 @@ static const double kMVMaxAdvance = 300.0;
     NSButton *_similarCheck;
     NSPopUpButton *_similarByPopup;
     NSButton *_beatCheck;
+    NSButton *_followCheck;
+    NSPopUpButton *_pacePopup;
+    NSButton *_flashCheck;
     NSTextField *_blendField;
     NSStepper *_blendStepper;
 }
@@ -46,7 +49,7 @@ static const double kMVMaxAdvance = 300.0;
 - (NSString *)preferencesTitle { return @"MilkDrop Visualizer"; }
 
 - (void)loadView {
-    self.view = [[MVPrefsFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 520, 362)];
+    self.view = [[MVPrefsFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 520, 450)];
     [self buildUI];
     [self refresh];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(configChanged:)
@@ -92,6 +95,9 @@ static const double kMVMaxAdvance = 300.0;
     _stepper.target = self;
     _stepper.action = @selector(stepperChanged:);
     [self.view addSubview:_stepper];
+    NSTextField *timerNote = JLCreateHelperText(@"Used when the structure can't be followed");
+    timerNote.frame = NSMakeRect(x + JLPrefsLabelWidth + 92, y + 4, 260, 16);
+    [self.view addSubview:timerNote];
     y += 32;
 
     NSTextField *randLabel = JLCreateLabel(@"Random extra (s):");
@@ -131,6 +137,26 @@ static const double kMVMaxAdvance = 300.0;
     _similarByPopup.action = @selector(similarByChanged:);
     [self.view addSubview:_similarByPopup];
     y += 34;
+
+    _followCheck = [NSButton checkboxWithTitle:@"Follow the music's structure" target:self action:@selector(followChanged:)];
+    _followCheck.frame = NSMakeRect(x + JLPrefsLabelWidth, y, 250, 20);
+    [self.view addSubview:_followCheck];
+    y += 26;
+
+    NSTextField *paceLabel = JLCreateLabel(@"Pace:");
+    paceLabel.frame = NSMakeRect(x + JLPrefsLabelWidth + 18, y + 3, 70, 17);
+    [self.view addSubview:paceLabel];
+    _pacePopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth + 90, y, 160, 24) pullsDown:NO];
+    [_pacePopup addItemsWithTitles:@[@"Calmer", @"Default", @"Busier"]];
+    _pacePopup.target = self;
+    _pacePopup.action = @selector(paceChanged:);
+    [self.view addSubview:_pacePopup];
+    y += 30;
+
+    _flashCheck = [NSButton checkboxWithTitle:@"Flash on the biggest drop" target:self action:@selector(flashChanged:)];
+    _flashCheck.frame = NSMakeRect(x + JLPrefsLabelWidth + 18, y, 250, 20);
+    [self.view addSubview:_flashCheck];
+    y += 32;
 
     _beatCheck = [NSButton checkboxWithTitle:@"Change preset on the beat" target:self action:@selector(beatChanged:)];
     _beatCheck.frame = NSMakeRect(x + JLPrefsLabelWidth, y, 250, 20);
@@ -179,6 +205,12 @@ static const double kMVMaxAdvance = 300.0;
     _similarCheck.state = MVSimilarPresets() ? NSControlStateValueOn : NSControlStateValueOff;
     [_similarByPopup selectItemAtIndex:(MVSimilarBy() == MVSimilarBySettings) ? 1 : 0];
     _similarByPopup.enabled = MVSimilarPresets();
+    BOOL follow = MVFollowStructure();
+    _followCheck.state = follow ? NSControlStateValueOn : NSControlStateValueOff;
+    [_pacePopup selectItemAtIndex:MVPace()];
+    _pacePopup.enabled = follow;
+    _flashCheck.state = MVFlashBiggestDrop() ? NSControlStateValueOn : NSControlStateValueOff;
+    _flashCheck.enabled = follow;
     _beatCheck.state = MVChangeOnBeat() ? NSControlStateValueOn : NSControlStateValueOff;
     double b = MVBlendSeconds();
     if (force || !_blendField.currentEditor)
@@ -230,6 +262,19 @@ static const double kMVMaxAdvance = 300.0;
 - (void)blendStepperChanged:(id)sender {
     MVSetBlendSeconds(_blendStepper.doubleValue);
     [self refreshForce:YES];
+}
+
+- (void)followChanged:(id)sender {
+    MVSetFollowStructure(_followCheck.state == NSControlStateValueOn);
+    [self refresh];
+}
+
+- (void)paceChanged:(id)sender {
+    MVSetPace(_pacePopup.indexOfSelectedItem);
+}
+
+- (void)flashChanged:(id)sender {
+    MVSetFlashBiggestDrop(_flashCheck.state == NSControlStateValueOn);
 }
 
 - (void)beatChanged:(id)sender {

@@ -50,6 +50,18 @@ void MVSetChangeOnBeat(BOOL on);
 double MVBlendSeconds(void);
 void MVSetBlendSeconds(double seconds);
 
+// Follow the music's structure (track analysis drives preset changes). Default YES.
+BOOL MVFollowStructure(void);
+void MVSetFollowStructure(BOOL on);
+
+// Structure-following pace: 0 calmer, 1 default, 2 busier (clamped). Default 1.
+NSInteger MVPace(void);
+void MVSetPace(NSInteger pace);
+
+// Flash on the biggest drop of a track. Default YES.
+BOOL MVFlashBiggestDrop(void);
+void MVSetFlashBiggestDrop(BOOL on);
+
 // ~/Library/foobar2000-v2/milkdrop-shown.bin (presets already shown, kept across restarts). Pure path; any thread.
 NSString *MVShownFilePath(void);
 

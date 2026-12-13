@@ -23,6 +23,9 @@ const char *const kSimilarBy    = "similar_by";           // int: 0 folder, 1 se
 const char *const kChangeOnBeat = "change_on_beat";       // bool as int
 const char *const kBlend        = "blend_seconds";        // double
 const char *const kAdvanceRand  = "auto_advance_random_seconds"; // double
+const char *const kFollow       = "follow_structure";     // bool as int
+const char *const kPace         = "pace";                 // int: 0 calmer, 1 default, 2 busier
+const char *const kFlashDrop    = "flash_biggest_drop";   // bool as int
 
 const double kDefaultAutoAdvance = milk::kAutoAdvanceDefaultSeconds;
 
@@ -204,6 +207,61 @@ void MVSetBlendSeconds(double seconds) {
     try {
         auto s = store();
         if (s.is_valid()) s->setConfigFloat(fullKey(kBlend).c_str(), seconds);
+    } catch (...) {}
+    postChange();
+}
+
+BOOL MVFollowStructure(void) {
+    try {
+        auto s = store();
+        if (s.is_valid()) return s->getConfigInt(fullKey(kFollow).c_str(), 1) != 0;
+    } catch (...) {}
+    return YES;
+}
+
+void MVSetFollowStructure(BOOL on) {
+    if (on == MVFollowStructure()) return;
+    try {
+        auto s = store();
+        if (s.is_valid()) s->setConfigInt(fullKey(kFollow).c_str(), on ? 1 : 0);
+    } catch (...) {}
+    postChange();
+}
+
+NSInteger MVPace(void) {
+    try {
+        auto s = store();
+        if (s.is_valid()) {
+            int64_t v = s->getConfigInt(fullKey(kPace).c_str(), 1);
+            return (v >= 0 && v <= 2) ? (NSInteger)v : 1;
+        }
+    } catch (...) {}
+    return 1;
+}
+
+void MVSetPace(NSInteger pace) {
+    pace = MIN(MAX(pace, (NSInteger)0), (NSInteger)2);
+    if (pace == MVPace()) return;
+    try {
+        auto s = store();
+        if (s.is_valid()) s->setConfigInt(fullKey(kPace).c_str(), (int64_t)pace);
+    } catch (...) {}
+    postChange();
+}
+
+BOOL MVFlashBiggestDrop(void) {
+    try {
+        auto s = store();
+        if (s.is_valid()) return s->getConfigInt(fullKey(kFlashDrop).c_str(), 1) != 0;
+    } catch (...) {}
+    return YES;
+}
+
+void MVSetFlashBiggestDrop(BOOL on) {
+    if (on == MVFlashBiggestDrop()) return;
+    try {
+        auto s = store();
+        if (s.is_valid()) s->setConfigInt(fullKey(kFlashDrop).c_str(), on ? 1 : 0);
     } catch (...) {}
     postChange();
 }

@@ -43,10 +43,12 @@
 namespace vj {
 
 // Analysis gates and timing (used by the integration).
-constexpr double kAnalysisHoldoffSeconds = 5.0;   // a track must play this long before its analysis starts
+constexpr double kAnalysisHoldoffSeconds = 5.0;   // while a track's analysis is pending, the timer is held off this long after the track starts
 constexpr double kMaxAnalysedSeconds = 1200.0;    // longer files keep the timer
 constexpr double kDecodeMarginSeconds = 60.0;     // a decode running past kMaxAnalysedSeconds + this gives up
 constexpr double kPositionOffsetSeconds = 0.0;    // added to the playback position before asking the director
+constexpr double kPositionJitterSeconds = 0.05;   // a smaller backward step in the reported position is held at the last one
+constexpr double kAnnounceTrackStartSeconds = 10.0; // a director created before this position opens with the track-start blend
 constexpr double kLongBlendSeconds = 8.0;         // blend length for longBlend decisions
 constexpr double kMaxFrameGapSeconds = 0.5;       // a longer gap between updates (or going back) is a seek
 
