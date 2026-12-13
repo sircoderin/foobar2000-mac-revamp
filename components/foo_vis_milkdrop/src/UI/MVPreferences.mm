@@ -49,7 +49,7 @@ static const double kMVMaxAdvance = 300.0;
 - (NSString *)preferencesTitle { return @"MilkDrop Visualizer"; }
 
 - (void)loadView {
-    self.view = [[MVPrefsFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 520, 450)];
+    self.view = [[MVPrefsFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 520, 470)];
     [self buildUI];
     [self refresh];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(configChanged:)
@@ -78,45 +78,6 @@ static const double kMVMaxAdvance = 300.0;
     choose.frame = NSMakeRect(x + JLPrefsLabelWidth + 278, y - 2, 90, 26);
     [self.view addSubview:choose];
     y += 36;
-
-    NSTextField *advLabel = JLCreateLabel(@"Auto-advance (s):");
-    advLabel.frame = NSMakeRect(x, y + 2, JLPrefsLabelWidth, 17);
-    [self.view addSubview:advLabel];
-    _secondsField = [[NSTextField alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth, y, 60, 22)];
-    _secondsField.delegate = self;
-    _secondsField.target = self;
-    _secondsField.action = @selector(secondsCommitted:);
-    [self.view addSubview:_secondsField];
-    _stepper = [[NSStepper alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth + 64, y - 1, 19, 27)];
-    _stepper.minValue = kMVMinAdvance;
-    _stepper.maxValue = kMVMaxAdvance;
-    _stepper.increment = 1;
-    _stepper.valueWraps = NO;
-    _stepper.target = self;
-    _stepper.action = @selector(stepperChanged:);
-    [self.view addSubview:_stepper];
-    NSTextField *timerNote = JLCreateHelperText(@"Used when the structure can't be followed");
-    timerNote.frame = NSMakeRect(x + JLPrefsLabelWidth + 92, y + 4, 260, 16);
-    [self.view addSubview:timerNote];
-    y += 32;
-
-    NSTextField *randLabel = JLCreateLabel(@"Random extra (s):");
-    randLabel.frame = NSMakeRect(x, y + 2, JLPrefsLabelWidth, 17);
-    [self.view addSubview:randLabel];
-    _randField = [[NSTextField alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth, y, 60, 22)];
-    _randField.delegate = self;
-    _randField.target = self;
-    _randField.action = @selector(randCommitted:);
-    [self.view addSubview:_randField];
-    _randStepper = [[NSStepper alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth + 64, y - 1, 19, 27)];
-    _randStepper.minValue = milk::kAutoAdvanceRandomMinSeconds;
-    _randStepper.maxValue = milk::kAutoAdvanceRandomMaxSeconds;
-    _randStepper.increment = 1;
-    _randStepper.valueWraps = NO;
-    _randStepper.target = self;
-    _randStepper.action = @selector(randStepperChanged:);
-    [self.view addSubview:_randStepper];
-    y += 32;
 
     _shuffleCheck = [NSButton checkboxWithTitle:@"Shuffle presets" target:self action:@selector(shuffleChanged:)];
     _shuffleCheck.frame = NSMakeRect(x + JLPrefsLabelWidth, y, 250, 20);
@@ -156,12 +117,54 @@ static const double kMVMaxAdvance = 300.0;
     _flashCheck = [NSButton checkboxWithTitle:@"Flash on the biggest drop" target:self action:@selector(flashChanged:)];
     _flashCheck.frame = NSMakeRect(x + JLPrefsLabelWidth + 18, y, 250, 20);
     [self.view addSubview:_flashCheck];
+    y += 36;
+
+    // Fallback timer: one note heads the three controls it applies to.
+    NSTextField *timerNote = JLCreateHelperText(@"When the structure can't be followed:");
+    timerNote.frame = NSMakeRect(x, y, 480, 16);
+    [self.view addSubview:timerNote];
+    y += 22;
+
+    NSTextField *advLabel = JLCreateLabel(@"Auto-advance (s):");
+    advLabel.frame = NSMakeRect(x, y + 2, JLPrefsLabelWidth, 17);
+    [self.view addSubview:advLabel];
+    _secondsField = [[NSTextField alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth, y, 60, 22)];
+    _secondsField.delegate = self;
+    _secondsField.target = self;
+    _secondsField.action = @selector(secondsCommitted:);
+    [self.view addSubview:_secondsField];
+    _stepper = [[NSStepper alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth + 64, y - 1, 19, 27)];
+    _stepper.minValue = kMVMinAdvance;
+    _stepper.maxValue = kMVMaxAdvance;
+    _stepper.increment = 1;
+    _stepper.valueWraps = NO;
+    _stepper.target = self;
+    _stepper.action = @selector(stepperChanged:);
+    [self.view addSubview:_stepper];
+    y += 32;
+
+    NSTextField *randLabel = JLCreateLabel(@"Random extra (s):");
+    randLabel.frame = NSMakeRect(x, y + 2, JLPrefsLabelWidth, 17);
+    [self.view addSubview:randLabel];
+    _randField = [[NSTextField alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth, y, 60, 22)];
+    _randField.delegate = self;
+    _randField.target = self;
+    _randField.action = @selector(randCommitted:);
+    [self.view addSubview:_randField];
+    _randStepper = [[NSStepper alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth + 64, y - 1, 19, 27)];
+    _randStepper.minValue = milk::kAutoAdvanceRandomMinSeconds;
+    _randStepper.maxValue = milk::kAutoAdvanceRandomMaxSeconds;
+    _randStepper.increment = 1;
+    _randStepper.valueWraps = NO;
+    _randStepper.target = self;
+    _randStepper.action = @selector(randStepperChanged:);
+    [self.view addSubview:_randStepper];
     y += 32;
 
     _beatCheck = [NSButton checkboxWithTitle:@"Change preset on the beat" target:self action:@selector(beatChanged:)];
     _beatCheck.frame = NSMakeRect(x + JLPrefsLabelWidth, y, 250, 20);
     [self.view addSubview:_beatCheck];
-    y += 32;
+    y += 34;
 
     NSTextField *blendLabel = JLCreateLabel(@"Blend (s):");
     blendLabel.frame = NSMakeRect(x, y + 2, JLPrefsLabelWidth, 17);
