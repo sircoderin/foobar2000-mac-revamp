@@ -436,6 +436,26 @@ void emptyMap() {
     CHECK_EQ(dir.status(1).bar, -1, "no bar");
 }
 
+void loadTimeAverage() {
+    g_context = "load time average";
+    vj::LoadTimeAverage a;
+    CHECK(a.seconds() == vj::kInitialLoadSeconds, "starts at the initial load time");
+    a.add(0.01);
+    CHECK(a.seconds() == 0.01, "one sample");
+    a.add(0.03);
+    CHECK(std::abs(a.seconds() - 0.02) < 1e-12, "average of two");
+    a.add(-1);
+    a.add(std::nan(""));
+    CHECK_EQ(a.count(), 2, "negative and NaN ignored");
+    for (int i = 0; i < vj::kLoadTimeAverageCount; i++) a.add(0.05);
+    CHECK(std::abs(a.seconds() - 0.05) < 1e-12, "older samples drop out after five");
+    a.add(0.10);
+    CHECK(std::abs(a.seconds() - 0.06) < 1e-12, "moving: the oldest is replaced");
+    CHECK_EQ(a.count(), vj::kLoadTimeAverageCount, "at most five samples");
+    for (int i = 0; i < vj::kLoadTimeAverageCount; i++) a.add(2.0);
+    CHECK(a.seconds() == vj::kMaxHardCutLeadSeconds, "capped");
+}
+
 } // namespace
 
 int main() {
@@ -446,6 +466,7 @@ int main() {
     CHECK(vj::kAnalysisHoldoffSeconds == 5.0 && vj::kMaxAnalysedSeconds == 1200.0, "analysis gates");
     CHECK(vj::kPositionOffsetSeconds == 0.0 && vj::kLongBlendSeconds == 8.0, "timing");
     CHECK(vj::kMaxFrameGapSeconds == 0.5 && vj::kStatusPhraseBars == 16, "frame gap, status phrase");
+    CHECK(vj::kLoadTimeAverageCount == 5 && vj::kInitialLoadSeconds == 0.03, "load time average");
 
     trackStart();
     hardCuts();
@@ -462,6 +483,7 @@ int main() {
     manualChange();
     status();
     emptyMap();
+    loadTimeAverage();
 
     TEST_MAIN_END();
 }

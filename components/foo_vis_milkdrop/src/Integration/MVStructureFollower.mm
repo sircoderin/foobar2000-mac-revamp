@@ -42,7 +42,7 @@ void *mediaAccessibility() {
 }
 
 BOOL dimFlashingLights() {
-    typedef Boolean (*DimFn)(void);
+    typedef bool (*DimFn)(void);
     static DimFn fn;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -138,7 +138,9 @@ private:
 
 - (BOOL)holdingTimer {
     MV_ASSERT_MAIN_THREAD();
-    return vj::holdingTimer(_reason, CACurrentMediaTime() - _requestTime);
+    // Counted from the track start: a mid-track open or switch-on never holds the timer.
+    return vj::holdingTimer(_reason, CACurrentMediaTime() - _requestTime) &&
+           [self mv_position] < vj::kAnalysisHoldoffSeconds;
 }
 
 - (vj::Decision)updateWithHardCutLead:(double)lead {
@@ -198,6 +200,15 @@ private:
         return playback_control::get()->playback_get_position() + vj::kPositionOffsetSeconds;
     } catch (...) {
         return _lastPosition;
+    }
+}
+
+- (BOOL)mv_paused {
+    if (g_mvShutDown.load()) return NO;
+    try {
+        return playback_control::get()->is_paused() ? YES : NO;
+    } catch (...) {
+        return NO;
     }
 }
 
@@ -293,7 +304,9 @@ private:
     }
     [self mv_readSettings];   // also picks up "Dim flashing lights" changed without a notification
     const double position = [self mv_position];
-    _director = std::make_unique<vj::Director>(map, _settings, position < vj::kAnnounceTrackStartSeconds, position);
+    // No track-start blend while paused: it would fire on a still picture.
+    const bool announce = position < vj::kAnnounceTrackStartSeconds && ![self mv_paused];
+    _director = std::make_unique<vj::Director>(map, _settings, announce, position);
     _clamp.reset(position);
     _lastPosition = position;
     _reason = vj::TimerReason::None;

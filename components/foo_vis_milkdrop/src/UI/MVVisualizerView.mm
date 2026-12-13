@@ -17,6 +17,7 @@
 //
 
 #import "MVVisualizerView.h"
+#import "MVFadeOverlay.h"
 #import "../Integration/MVAudioFeed.h"
 #import "../Integration/MVConfig.h"
 #import "../Integration/MVTrackAnalyzer.h"
@@ -31,6 +32,7 @@
 #include "../Core/TextureCheckCore.h"
 #include "../Core/RenderGateCore.h"
 #include "../Core/TransitionCore.h"
+#include "../Core/VJDirectorCore.h"
 
 #include <projectM-4/audio.h>
 #include <projectM-4/callbacks.h>
@@ -298,6 +300,10 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     BOOL _userBlend;            // the load in progress was triggered by a key
     BOOL _needsInitialLoad;
     BOOL _loadingSync;             // inside projectm_load_preset_file on the main thread
+    double _blendOverride;         // > 0: blend seconds for the load in progress (structure follower)
+    vj::LoadTimeAverage _loadTimes; // recent preset load times: the hard-cut lead
+    BOOL _following;               // the follower's state as last seen by this view's frame
+    MVFadeOverlay _fade;           // dim and flash; lives with _pm (same context)
     BOOL _syncFailed;
     NSString *_syncFailMessage;
 
@@ -315,6 +321,10 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     NSButton *_openButton;
     NSTrackingArea *_hoverArea;
     BOOL _hovering;
+    NSView *_debugBox;              // D key: the follower's status, bottom left
+    NSTextField *_debugLabel;
+    NSLayoutConstraint *_nameBottom;        // name label above the debug box while it shows
+    NSLayoutConstraint *_nameAboveDebug;
 
     NSTimer *_housekeeping;
     NSMutableArray<id> *_windowObservers;
@@ -387,6 +397,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     ScopedCGL lock(_cgl);
     projectm_set_preset_switch_failed_event_callback(_pm, NULL, NULL);
     projectm_set_preset_switch_requested_event_callback(_pm, NULL, NULL);
+    _fade.destroy();
     projectm_destroy(_pm);
     _pm = NULL;
     _pmWidth = _pmHeight = 0;
@@ -476,9 +487,26 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _openButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self addSubview:_openButton];
 
+    _debugBox = [[NSView alloc] initWithFrame:NSZeroRect];
+    _debugBox.wantsLayer = YES;
+    _debugBox.layer.backgroundColor = [NSColor colorWithWhite:0 alpha:0.5].CGColor;
+    _debugBox.layer.cornerRadius = 4;
+    _debugBox.hidden = YES;
+    _debugBox.translatesAutoresizingMaskIntoConstraints = NO;
+    _debugLabel = [NSTextField labelWithString:@""];   // one line per "\n", sized to the text
+    _debugLabel.maximumNumberOfLines = 0;
+    _debugLabel.font = [NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];
+    _debugLabel.textColor = [NSColor whiteColor];
+    _debugLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [_debugBox addSubview:_debugLabel];
+    [self addSubview:_debugBox];
+
+    _nameBottom = [_nameLabel.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-10];
+    _nameAboveDebug = [_nameLabel.bottomAnchor constraintEqualToAnchor:_debugBox.topAnchor constant:-6];
+
     [NSLayoutConstraint activateConstraints:@[
         [_nameLabel.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:12],
-        [_nameLabel.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-10],
+        _nameBottom,
         [_nameLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor constant:-12],
 
         [_messageStack.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
@@ -489,7 +517,30 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 
         [_openButton.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-8],
         [_openButton.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-8],
+
+        [_debugBox.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:12],
+        [_debugBox.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-10],
+        [_debugBox.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor constant:-12],
+        [_debugLabel.leadingAnchor constraintEqualToAnchor:_debugBox.leadingAnchor constant:6],
+        [_debugLabel.trailingAnchor constraintEqualToAnchor:_debugBox.trailingAnchor constant:-6],
+        [_debugLabel.topAnchor constraintEqualToAnchor:_debugBox.topAnchor constant:4],
+        [_debugLabel.bottomAnchor constraintEqualToAnchor:_debugBox.bottomAnchor constant:-4],
     ]];
+}
+
+// D key: shows or hides the follower's status (refreshed by mv_housekeeping, twice a second).
+- (void)mv_toggleDebug {
+    BOOL show = _debugBox.hidden;
+    _debugBox.hidden = !show;
+    _nameBottom.active = !show;
+    _nameAboveDebug.active = show;
+    if (show) [self mv_refreshDebug];
+}
+
+- (void)mv_refreshDebug {
+    if (_debugBox.hidden) return;
+    NSString *text = [[MVStructureFollower shared] debugText];
+    if (![_debugLabel.stringValue isEqualToString:text]) _debugLabel.stringValue = text;
 }
 
 - (void)showOverlayMessage:(NSString *)message buttonTitle:(NSString *)title action:(void (^)(void))action {
@@ -588,13 +639,22 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     }
     BOOL smooth = [self mv_isAnimating];
     switch (event.keyCode) {
-        case 124: [self mv_userLoadIndex:_cycle->next() smooth:smooth]; return;       // right arrow
-        case 123: [self mv_userLoadIndex:_cycle->previous() smooth:smooth]; return;   // left arrow
+        case 124:   // right arrow
+            [self mv_userLoadIndex:_cycle->next() smooth:smooth];
+            [[MVStructureFollower shared] noteManualChange];
+            return;
+        case 123:   // left arrow
+            [self mv_userLoadIndex:_cycle->previous() smooth:smooth];
+            [[MVStructureFollower shared] noteManualChange];
+            return;
         default: break;
     }
     NSString *chars = event.charactersIgnoringModifiers.lowercaseString;
     if ([chars isEqualToString:@"r"]) {
         [self mv_userLoadIndex:_cycle->random() smooth:smooth];
+        [[MVStructureFollower shared] noteManualChange];
+    } else if ([chars isEqualToString:@"d"]) {
+        [self mv_toggleDebug];
     } else if ([chars isEqualToString:@"l"]) {
         g_presetLocked = !g_presetLocked;
         _cycle->setLocked(g_presetLocked);
@@ -713,6 +773,8 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         projectm_set_window_size(_pm, w, h);
         _pmWidth = w;
         _pmHeight = h;
+        if (!_fade.create() && !g_mvShutDown.load())
+            FB2K_console_formatter() << "[MilkDrop Visualizer] Dim and flash overlay could not be created";
         if (_scannedFolder) {
             const char *paths[] = { _scannedFolder.fileSystemRepresentation };
             projectm_set_texture_search_paths(_pm, paths, 1);
@@ -731,7 +793,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 - (void)mv_applyTransitionSettings {
     if (!_pm) return;
     projectm_set_soft_cut_duration(_pm, MVBlendSeconds());
-    projectm_set_hard_cut_enabled(_pm, MVChangeOnBeat() ? true : false);
+    projectm_set_hard_cut_enabled(_pm, (MVChangeOnBeat() && !_following) ? true : false);   // the follower cuts itself
     projectm_set_hard_cut_duration(_pm, [self mv_presetDueSeconds]);   // beats only count once a change is due
 }
 
@@ -874,6 +936,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         if (s->_shutDown) return;
         milk::RenderState now = [s mv_currentState];
         if (now == milk::RenderState::Render || now == milk::RenderState::Settle) {
+            if (now == milk::RenderState::Render && s->_isActiveRenderer) [s mv_followStructure];
             [s mv_requestLayerDisplay];
         } else {
             [s mv_updateRenderState];   // Frozen -> final display + stop; Off -> stop
@@ -904,6 +967,39 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         projectm_pcm_add_float(_pm, _silence.data(), (unsigned)kSilenceFrames, PROJECTM_STEREO);
     }
     projectm_opengl_render_frame(_pm);
+    if (_isActiveRenderer) {
+        vj::Visual v = [[MVStructureFollower shared] visual];
+        _fade.draw(v.dim, v.flash);   // nothing when both are 0
+    }
+}
+
+// Main thread, once per frame while this view renders (Render state, active renderer):
+// asks the follower for a decision and carries it out. Also tracks whether the
+// follower runs, which turns projectM's beat cuts off and on.
+- (void)mv_followStructure {
+    if (_shutDown || g_mvShutDown.load()) return;
+    MVStructureFollower *follower = [MVStructureFollower shared];
+    const vj::Decision d = [follower updateWithHardCutLead:_loadTimes.seconds()];
+    const BOOL following = follower.following;
+    if (following != _following) {
+        _following = following;
+        if (_cgl && _pm) {
+            ScopedCGL lock(_cgl);
+            projectm_set_hard_cut_enabled(_pm, (MVChangeOnBeat() && !_following) ? true : false);
+        }
+    }
+    if (d.action == vj::Action::None) return;
+    if (g_presetLocked || !_cycle || _cycle->empty()) {
+        // Consumed without a change; no flash without its cut.
+        if (d.reason == vj::Reason::BiggestDrop) [follower cancelFlash];
+        return;
+    }
+    const BOOL byFolder = MVSimilarPresets() && MVSimilarBy() == MVSimilarByFolder;
+    const int idx = (d.newFamily && byFolder) ? _cycle->nextInOtherGroup() : _cycle->next();
+    const BOOL smooth = d.action == vj::Action::Blend;
+    _blendOverride = smooth ? (d.longBlend ? vj::kLongBlendSeconds : MVBlendSeconds()) : 0;
+    [self mv_loadIndex:idx smooth:smooth];
+    _blendOverride = 0;
 }
 
 #pragma mark - Window tracking
@@ -968,9 +1064,12 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 
 - (void)mv_housekeeping {
     if (_shutDown) return;
+    [self mv_refreshDebug];
     if (![self mv_isAnimating] || !_cycle || _cycle->empty()) return;
     _secondsOnPreset += kHousekeepingInterval;
     MVSaveShown(false);
+    MVStructureFollower *follower = [MVStructureFollower shared];
+    if (follower.following || follower.holdingTimer) return;   // the structure drives the changes
     if (_cycle->shouldAutoAdvance(_secondsOnPreset, milk::autoAdvanceDeadline([self mv_presetDueSeconds], MVChangeOnBeat())))
         [self mv_loadIndex:_cycle->next() smooth:YES];
 }
@@ -1216,10 +1315,22 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _syncFailMessage = nil;
     _loadingSync = YES;
     // projectM reads the soft-cut duration when the transition starts (inside this load).
-    projectm_set_soft_cut_duration(_pm, _userBlend ? milk::kUserBlendSeconds : MVBlendSeconds());
+    projectm_set_soft_cut_duration(_pm, _blendOverride > 0 ? _blendOverride
+                                        : _userBlend   ? milk::kUserBlendSeconds
+                                                       : MVBlendSeconds());
+    const uint64_t t0 = mach_absolute_time();
     projectm_load_preset_file(_pm, path.fileSystemRepresentation, smooth ? true : false);
+    const double seconds = [self mv_secondsFromHostTicks:mach_absolute_time() - t0];
     _loadingSync = NO;
+    _loadTimes.add(seconds);
+    [[MVStructureFollower shared] noteLoadMilliseconds:seconds * 1000.0];
     return !_syncFailed;
+}
+
+- (double)mv_secondsFromHostTicks:(uint64_t)ticks {
+    static mach_timebase_info_data_t tb;
+    if (tb.denom == 0) mach_timebase_info(&tb);
+    return (double)ticks * tb.numer / tb.denom / 1.0e9;
 }
 
 - (void)mv_presetDidLoad:(NSString *)path {
@@ -1263,6 +1374,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 // A beat: blend to the next preset. Resets the auto-advance timer (mv_presetDidLoad).
 - (void)mv_beatChange {
     if (_shutDown || g_mvShutDown.load() || !_cycle) return;
+    if (_following) return;   // a beat request queued before the follower took over
     if (!milk::acceptBeatChange(MVChangeOnBeat(), _isActiveRenderer && [self mv_isAnimating], !_cycle->empty(),
                                 g_presetLocked, _secondsOnPreset, [self mv_presetDueSeconds]))
         return;

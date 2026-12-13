@@ -51,6 +51,9 @@ constexpr double kPositionJitterSeconds = 0.05;   // a smaller backward step in 
 constexpr double kAnnounceTrackStartSeconds = 10.0; // a director created before this position opens with the track-start blend
 constexpr double kLongBlendSeconds = 8.0;         // blend length for longBlend decisions
 constexpr double kMaxFrameGapSeconds = 0.5;       // a longer gap between updates (or going back) is a seek
+constexpr int kLoadTimeAverageCount = 5;          // the hard-cut lead averages this many recent preset loads
+constexpr double kInitialLoadSeconds = 0.03;      // the hard-cut lead before any load was timed
+constexpr double kMaxHardCutLeadSeconds = 0.25;   // one very slow load (shader compile) never pulls cuts further ahead
 
 // Change rules.
 constexpr int kMinBarsBetweenChanges = 8;
@@ -97,6 +100,31 @@ namespace director_detail {
 // Non-negative remainder.
 inline int mod(int a, int m) { return ((a % m) + m) % m; }
 }
+
+// Moving average of the last kLoadTimeAverageCount preset load times
+// (seconds): the hard-cut lead. kInitialLoadSeconds before the first sample,
+// at most kMaxHardCutLeadSeconds. No allocation.
+class LoadTimeAverage {
+public:
+    void add(double seconds) {
+        if (!(seconds >= 0)) return;   // NaN or negative: ignored
+        samples_[next_] = seconds;
+        next_ = (next_ + 1) % kLoadTimeAverageCount;
+        if (count_ < kLoadTimeAverageCount) count_++;
+    }
+    double seconds() const {
+        if (count_ == 0) return kInitialLoadSeconds;
+        double sum = 0;
+        for (int i = 0; i < count_; i++) sum += samples_[i];
+        const double avg = sum / count_;
+        return avg < kMaxHardCutLeadSeconds ? avg : kMaxHardCutLeadSeconds;
+    }
+    int count() const { return count_; }
+
+private:
+    double samples_[kLoadTimeAverageCount] = {};
+    int next_ = 0, count_ = 0;
+};
 
 class Director {
 public:

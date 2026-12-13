@@ -25,8 +25,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 // A director is active for the playing track.
 @property (readonly) BOOL following;
-// Analysis pending, within kAnalysisHoldoffSeconds of the request (the track
-// start): the view holds its timer.
+// Analysis pending, within kAnalysisHoldoffSeconds of the request and of the
+// track start (playback position): the view holds its timer.
 @property (readonly) BOOL holdingTimer;
 
 // Once per frame: reads the playback position (plus kPositionOffsetSeconds,
