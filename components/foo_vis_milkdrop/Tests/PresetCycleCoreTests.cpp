@@ -213,5 +213,92 @@ int main() {
         milk::PresetCycle e({}, 1);
         CHECK(e.nextInOtherGroup() == -1, "empty cycle");
     }
+
+    g_context = "same-group";
+    {
+        // Three groups; Fractal has three subfolders, Hypnotic one, Solo a single preset.
+        std::vector<std::string> fam = {
+            "/p/Fractal/A/1.milk", "/p/Fractal/A/2.milk", "/p/Fractal/A/3.milk",   // 0-2
+            "/p/Fractal/B/1.milk", "/p/Fractal/B/2.milk",                          // 3-4
+            "/p/Fractal/C/1.milk",                                                 // 5
+            "/p/Hypnotic/D/1.milk", "/p/Hypnotic/D/2.milk", "/p/Hypnotic/D/3.milk", // 6-8
+            "/p/Solo/E/1.milk"};                                                   // 9
+        auto groupOf = [](int i) { return i <= 5 ? 0 : i <= 8 ? 1 : 2; };
+        auto folderOf = [](int i) { return i <= 2 ? 0 : i <= 4 ? 1 : i == 5 ? 2 : i <= 8 ? 3 : 4; };
+        for (uint32_t seed = 1; seed <= 20; seed++) {
+            milk::PresetCycle c(fam, seed);
+            CHECK(c.groupCount() == 3, "three groups");
+            c.setCurrent(0);
+            int n = c.nextInSameGroup();
+            CHECK(n >= 0 && groupOf(n) == 0 && folderOf(n) != 0 && c.current() == n,
+                  "stays in the group, in another subfolder");
+            // Every pick stays in Fractal, never repeats the current, and leaves the subfolder
+            // while another subfolder still has unshown presets.
+            for (int i = 0; i < 12; i++) {
+                int before = c.current();
+                int x = c.nextInSameGroup();
+                CHECK(x != before, "never the current");
+                CHECK(groupOf(x) == 0, "never leaves the group");
+            }
+            CHECK(c.previous() >= 0, "history recorded for Back");
+        }
+        {
+            // Unshown presets in other subfolders win over the current subfolder.
+            milk::PresetCycle c(fam, 4);
+            c.setCurrent(3);
+            std::vector<bool> shown(fam.size(), false);
+            shown[0] = shown[1] = shown[2] = shown[5] = true;   // A and C fully shown
+            c.setShown(shown);
+            int n = c.nextInSameGroup();
+            CHECK(n == 4, "falls back to the same subfolder when the others are shown");
+        }
+        {
+            // Back uses the history in shuffle or similar mode, as after nextInOtherGroup().
+            milk::PresetCycle c(fam, 9);
+            c.setShuffle(true);
+            c.setCurrent(0);
+            int p = c.nextInSameGroup();
+            CHECK(c.previous() == 0, "Back returns to the preset before");
+            (void)p;
+        }
+        {
+            // Failed presets are skipped: only Fractal/C/1 is left outside subfolder A.
+            milk::PresetCycle c(fam, 2);
+            c.skipFailed(3);
+            c.skipFailed(4);
+            c.setCurrent(0);
+            CHECK(c.nextInSameGroup() == 5, "skips failed presets");
+        }
+        {
+            // One subfolder in the group: another preset of that subfolder.
+            for (uint32_t seed = 1; seed <= 10; seed++) {
+                milk::PresetCycle c(fam, seed);
+                c.setCurrent(6);
+                int n = c.nextInSameGroup();
+                CHECK(n == 7 || n == 8, "single-subfolder group: same subfolder");
+            }
+        }
+        {
+            // One preset in the group: any other preset.
+            milk::PresetCycle c(fam, 3);
+            c.setCurrent(9);
+            int n = c.nextInSameGroup();
+            CHECK(n >= 0 && n != 9, "single-preset group: another preset");
+        }
+        {
+            // Everything shown: a new run, still in the group.
+            milk::PresetCycle c(fam, 6);
+            c.setCurrent(0);
+            c.setShown(std::vector<bool>(fam.size(), true));
+            int n = c.nextInSameGroup();
+            CHECK(n >= 1 && n <= 5 && folderOf(n) != 0, "new run: another subfolder of the group");
+        }
+        {
+            milk::PresetCycle one({"/p/A/1.milk"}, 1);
+            CHECK(one.nextInSameGroup() == 0, "only preset: stays");
+            milk::PresetCycle e({}, 1);
+            CHECK(e.nextInSameGroup() == -1, "empty cycle");
+        }
+    }
     TEST_MAIN_END();
 }

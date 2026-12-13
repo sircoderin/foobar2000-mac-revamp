@@ -68,7 +68,10 @@ constexpr double kFitPeriodMinRatio = 0.5, kFitPeriodMaxRatio = 2.0;  // fitted 
 
 // Structure.
 constexpr int kSteadyRunBars = 4;          // intro ends at the first run of this many kick bars, outro starts after the last
-constexpr int kDropMinPauseBars = 2;
+constexpr int kDropMinPauseBars = 2;       // a drop is the kick returning after at least this many bars without it
+constexpr int kDropMinRunBars = 4;         // ... and staying for at least this many kick bars (the drop bar counts); not for the intro end
+constexpr int kDropMinSpacingBars = 16;    // a drop closer than this to the last kept one is discarded ...
+constexpr double kDropReplaceDb = 3;       // ... unless at least this much stronger, when it replaces that one
 constexpr int kDropStrengthBars = 2;       // strength: full-band dB, this many bars after vs before
 constexpr double kDropTieDb = 0.5;         // strengths this close to the strongest tie; the longer pause before wins
 constexpr double kDropFloorPercentile = 0.10;  // a drop's "before" level is at least this percentile of the non-silent no-kick bar levels
@@ -484,6 +487,28 @@ inline int biggestDrop(const std::vector<Drop> &drops, const std::vector<int> &p
     return best;
 }
 
+// Keeps drops at least kDropMinSpacingBars apart. In bar order, a drop closer
+// than that to the last kept one is discarded, unless it is kDropReplaceDb
+// or more stronger, when it replaces that one. pauseBefore stays parallel.
+inline void spaceDrops(std::vector<Drop> *drops, std::vector<int> *pauseBefore) {
+    std::vector<Drop> keptDrops;
+    std::vector<int> keptPauses;
+    for (size_t i = 0; i < drops->size(); i++) {
+        const Drop &d = (*drops)[i];
+        if (!keptDrops.empty() && d.bar - keptDrops.back().bar < kDropMinSpacingBars) {
+            if (d.strength - keptDrops.back().strength >= kDropReplaceDb) {
+                keptDrops.back() = d;
+                keptPauses.back() = (*pauseBefore)[i];
+            }
+            continue;
+        }
+        keptDrops.push_back(d);
+        keptPauses.push_back((*pauseBefore)[i]);
+    }
+    *drops = std::move(keptDrops);
+    *pauseBefore = std::move(keptPauses);
+}
+
 } // namespace analysis_detail
 
 inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate,
@@ -597,9 +622,12 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
         int e = b;
         while (e < map.outroStartBar && !map.kick[e]) e++;
         map.pauses.push_back({b, e - b});
-        if (e - b >= kDropMinPauseBars) addDrop(e, e - b);
+        int run = 0;   // kick bars from the return on
+        while (e + run < n && map.kick[e + run]) run++;
+        if (e - b >= kDropMinPauseBars && run >= kDropMinRunBars) addDrop(e, e - b);
         b = e;
     }
+    spaceDrops(&map.drops, &pauseBefore);
     map.biggestDrop = biggestDrop(map.drops, pauseBefore);
 
     // Texture changes: peaks of a Gaussian-tapered novelty curve over the

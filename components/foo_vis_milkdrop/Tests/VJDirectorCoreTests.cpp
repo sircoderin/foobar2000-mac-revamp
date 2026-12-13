@@ -268,12 +268,18 @@ void visuals() {
         if (e.d.action == vj::Action::HardCut && e.d.bar == 46) ogCut = &e;
     CHECK(ogCut && ogCut->d.bar == 46 && ogCut->d.action == vj::Action::HardCut, "cut at 46");
 
-    // A 1-bar pause does not dim.
+    CHECK(ogDir.visualAt(45 * kBar).dim == 0, "a 2-bar pause does not dim");
+
+    // Only pauses of kDimMinPauseBars (4) or more dim.
     g_context = "visuals";
     vj::TrackMap m = testMap();
     m.pauses.push_back({60, 1});
+    m.pauses.push_back({70, 3});
+    m.pauses.push_back({140, 4});
     vj::Director one(m, {}, false, 0);
     CHECK(one.visualAt(60.5 * kBar).dim == 0, "1-bar pause does not dim");
+    CHECK(one.visualAt(72.5 * kBar).dim == 0, "3-bar pause does not dim");
+    CHECK(std::fabs(one.visualAt(142 * kBar).dim - vj::kDimMax / 2) < 0.01f, "4-bar pause dims");
 }
 
 void seek() {
@@ -463,6 +469,7 @@ int main() {
     CHECK(vj::kMinBarsBetweenChanges == 8 && vj::kTextureSnapBars == 8 && vj::kTextureWindowBars == 4, "rules");
     CHECK(vj::kCapBoundaryBars == 16 && vj::kIntroOutroBoundaryBars == 32 && vj::kDropShadowBars == 8, "boundaries");
     CHECK(vj::kDimMax == 0.45f && vj::kFlashPeak == 0.6f && vj::kFlashSeconds == 0.2, "visuals");
+    CHECK(vj::kDimMinPauseBars == 4, "dim only on 4+ bar pauses");
     CHECK(vj::kAnalysisHoldoffSeconds == 5.0 && vj::kMaxAnalysedSeconds == 1200.0, "analysis gates");
     CHECK(vj::kPositionOffsetSeconds == 0.0 && vj::kLongBlendSeconds == 8.0, "timing");
     CHECK(vj::kMaxFrameGapSeconds == 0.5 && vj::kStatusPhraseBars == 16, "frame gap, status phrase");

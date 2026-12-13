@@ -66,8 +66,8 @@ constexpr int kDropShadowBars = 8;                 // no boundary change fewer t
 constexpr int kStatusPhraseBars = 16;              // status().phrasePos counts within this phrase
 
 // Overlay.
-constexpr float kDimMax = 0.45f;                   // black overlay alpha at the end of a 2+ bar pause
-constexpr int kDimMinPauseBars = kDropMinPauseBars;
+constexpr float kDimMax = 0.45f;                   // black overlay alpha at the end of a dimmed pause
+constexpr int kDimMinPauseBars = 4;                // only pauses this long or longer dim
 constexpr float kFlashPeak = 0.6f;                 // white overlay alpha on the biggest drop
 constexpr double kFlashSeconds = 0.2;
 

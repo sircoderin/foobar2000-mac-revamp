@@ -995,8 +995,10 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         if (d.reason == vj::Reason::BiggestDrop) [follower cancelFlash];
         return;
     }
-    const BOOL byFolder = MVSimilarPresets() && MVSimilarBy() == MVSimilarByFolder;
-    const int idx = (d.newFamily && byFolder) ? _cycle->nextInOtherGroup() : _cycle->next();
+    // The VJ picks for itself: a new family on a new section, otherwise another
+    // preset of the current family. The shuffle and similar settings stay with
+    // the timer and the keys.
+    const int idx = d.newFamily ? _cycle->nextInOtherGroup() : _cycle->nextInSameGroup();
     const BOOL smooth = d.action == vj::Action::Blend;
     _blendOverride = smooth ? (d.longBlend ? vj::kLongBlendSeconds : MVBlendSeconds()) : 0;
     [self mv_loadIndex:idx smooth:smooth];

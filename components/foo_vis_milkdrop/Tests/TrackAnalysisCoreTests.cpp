@@ -141,6 +141,93 @@ void oneBarGaps() {
     CHECK(map.steadyKick, "steady kick");
 }
 
+// Kick returning for only 1-3 bars after 2-4 bar gaps, repeatedly (bars
+// 40-80), between steady sections: no drop in the choppy section.
+void choppy() {
+    g_context = "choppy";
+    SynthSpec spec;
+    spec.bars = 128;
+    spec.kickOff = {{0, 16}};
+    const int gaps[] = {2, 3, 4, 2, 3, 4, 2, 3};
+    const int runs[] = {1, 2, 3, 1, 3, 2, 1, 2};
+    int bar = 40, lastReturn = 40;
+    for (int i = 0; i < 8; i++) {
+        spec.kickOff.push_back({bar, gaps[i]});
+        lastReturn = bar + gaps[i];   // after the last gap the kick stays: a real drop
+        bar += gaps[i] + runs[i];
+    }
+    std::vector<double> downbeats;
+    std::vector<float> audio = synthesize(spec, &downbeats);
+    vj::TrackMap map = analyze(audio, spec.sampleRate);
+    printf("  choppy: intro %d, pauses %zu, drops {%s}, kick stays from %d\n", map.introEndBar, map.pauses.size(),
+           join(dropBars(map)).c_str(), lastReturn);
+    CHECK_EQ(map.introEndBar, 16, "intro ends at bar 16");
+    for (const vj::Drop &d : map.drops)
+        CHECK(d.bar < 40 || d.bar >= lastReturn, "no drop while the kick keeps dropping out");
+    CHECK(hasPause(map, 40, 2) && hasPause(map, 43, 3), "the gaps are still reported as pauses");
+    CHECK(map.biggestDrop < (int)map.drops.size(), "biggest drop in range");
+}
+
+// Tekno: 7 bars on, 1 off, with real 4-bar pauses every 32 bars. The drops
+// after the 4-bar pauses are followed by 7-bar runs and are kept.
+void teknoDrops() {
+    g_context = "tekno 7 on 1 off with 4-bar pauses";
+    SynthSpec spec;
+    spec.bars = 160;
+    spec.kickOff = {{0, 8}};
+    for (int bar = 15; bar < 150; bar += 8) {
+        if ((bar + 1) % 32 == 0) spec.kickOff.push_back({bar - 3, 4});   // a 4-bar pause ending at bar+1
+        else spec.kickOff.push_back({bar, 1});
+    }
+    std::vector<double> downbeats;
+    std::vector<float> audio = synthesize(spec, &downbeats);
+    vj::TrackMap map = analyze(audio, spec.sampleRate);
+    printf("  tekno: intro %d, outro %d, drops {%s}\n", map.introEndBar, map.outroStartBar,
+           join(dropBars(map)).c_str());
+    CHECK(dropBars(map) == std::vector<int>({8, 32, 64, 96, 128}), "drops at the intro end and after each 4-bar pause");
+    CHECK(hasPause(map, 28, 4) && hasPause(map, 39, 1), "4-bar and 1-bar pauses reported");
+}
+
+// Spacing: two qualifying drops 10 bars apart keep the first unless the
+// second is kDropReplaceDb stronger.
+void dropSpacing() {
+    g_context = "drop spacing";
+    using vj::analysis_detail::spaceDrops;
+    std::vector<vj::Drop> drops = {{20, 6.0}, {30, 8.0}};
+    std::vector<int> pauses = {2, 2};
+    spaceDrops(&drops, &pauses);
+    CHECK(drops.size() == 1 && drops[0].bar == 20, "2 dB stronger 10 bars later: the first stays");
+    drops = {{20, 6.0}, {30, 9.0}};
+    pauses = {2, 4};
+    spaceDrops(&drops, &pauses);
+    CHECK(drops.size() == 1 && drops[0].bar == 30 && pauses[0] == 4, "3 dB stronger: the second replaces it");
+    drops = {{20, 6.0}, {36, 5.0}, {40, 4.0}};
+    pauses = {2, 2, 3};
+    spaceDrops(&drops, &pauses);
+    CHECK(drops.size() == 2 && drops[0].bar == 20 && drops[1].bar == 36 && pauses.size() == 2,
+          "16 bars apart are both kept; spacing is from the last kept drop");
+    drops = {{20, 6.0}, {28, 9.5}, {34, 9.0}};
+    pauses = {2, 2, 2};
+    spaceDrops(&drops, &pauses);
+    CHECK(drops.size() == 1 && drops[0].bar == 28, "a replacement resets the spacing");
+
+    // End to end: 2-bar pauses at 40-41 and 50-51 (drops at 42 and 52).
+    for (float gain : {1.0f, 2.0f}) {
+        SynthSpec spec;
+        spec.bars = 96;
+        spec.kickOff = {{0, 16}, {40, 2}, {50, 2}};
+        std::vector<double> downbeats;
+        std::vector<float> audio = synthesize(spec, &downbeats);
+        scaleBars(audio, spec.sampleRate, downbeats, 52, 56, gain);
+        vj::TrackMap map = analyze(audio, spec.sampleRate);
+        printf("  spacing (gain %.0f): drops", gain);
+        for (const vj::Drop &d : map.drops) printf(" %d (%.1f dB)", d.bar, d.strength);
+        printf("\n");
+        if (gain == 1.0f) CHECK(dropBars(map) == std::vector<int>({16, 42}), "equal drops: the first is kept");
+        else CHECK(dropBars(map) == std::vector<int>({16, 52}), "6 dB stronger: the second replaces the first");
+    }
+}
+
 void texture() {
     g_context = "texture";
     SynthSpec spec;
@@ -345,6 +432,7 @@ int main() {
     g_context = "constants";
     CHECK(vj::kInternalRate == 22050 && vj::kFftSize == 2048 && vj::kHop == 512, "analysis frame");
     CHECK(vj::kKickThresholdDb == 6 && vj::kSteadyRunBars == 4 && vj::kDropMinPauseBars == 2, "rules");
+    CHECK(vj::kDropMinRunBars == 4 && vj::kDropMinSpacingBars == 16 && vj::kDropReplaceDb == 3, "drop filters");
     CHECK(vj::kMinBars == 32 && vj::kMinConfidence == 0.1, "steady thresholds");
 
     barLookup();
@@ -354,6 +442,9 @@ int main() {
     decimation();
     nonFiniteAtFactorOne();
     oneBarGaps();
+    choppy();
+    teknoDrops();
+    dropSpacing();
     texture();
     dropStrength();
     offGridBoom();

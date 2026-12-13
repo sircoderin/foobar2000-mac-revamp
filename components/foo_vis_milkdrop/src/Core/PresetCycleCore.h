@@ -221,6 +221,35 @@ struct PresetCycle {
         return current_;
     }
 
+    // The VJ's pick within the current family: a random preset of the current group,
+    // preferring another subfolder than the current preset's, then the same subfolder.
+    // Never the current, failed or excluded presets; prefers unshown ones, starting a new
+    // run for the group alone when all of it was shown. A group with no other preset:
+    // any other preset (as random() without similar mode). Ignores shuffle and similar.
+    int nextInSameGroup() {
+        if (paths_.empty()) return -1;
+        markShown(current_);
+        const int g = current_ >= 0 ? groupOfPreset(current_) : -1;
+        const int f = folderOf(current_);
+        auto pickInGroup = [&] {
+            int idx = pickAmong(usableWhere([&](int i) { return groupOfPreset(i) == g && folderOf_[i] != f; }));
+            if (idx < 0) idx = pickAmong(usableWhere([&](int i) { return groupOfPreset(i) == g; }));
+            return idx;
+        };
+        int idx = g >= 0 ? pickInGroup() : -1;
+        if (idx < 0 && g >= 0) {
+            // The whole group was shown: a new run for this group, other groups untouched.
+            for (int i = 0; i < (int)paths_.size(); i++)
+                if (groupOfPreset(i) == g && i != current_ && shown_[i]) { shown_[i] = false; shownVersion_++; }
+            idx = pickInGroup();
+        }
+        if (idx < 0) return pickRandom(true, false);
+        if (current_ >= 0) pushHistory(current_);
+        current_ = idx;
+        markShown(idx);
+        return current_;
+    }
+
     // Marks failedIndex as failed and moves to the next non-failed index after it.
     int skipFailed(int failedIndex) {
         if (failedIndex >= 0 && failedIndex < (int)paths_.size()) failed_[failedIndex] = true;
@@ -270,21 +299,15 @@ private:
     // Prefers presets not shown yet; when all are, starts a new run.
     int pickRandom(bool recordHistory, bool currentWasShown = true) {
         if (currentWasShown) markShown(current_);
-        std::vector<int> cands;
-        auto collect = [&] {
-            cands.clear();
-            for (int i = 0; i < (int)paths_.size(); i++)
-                if (usable(i)) cands.push_back(i);
-        };
-        collect();
-        if (cands.empty()) { resetShown(); collect(); }
+        auto any = [](int) { return true; };
+        std::vector<int> cands = usableWhere(any);
+        if (cands.empty()) { resetShown(); cands = usableWhere(any); }
         if (cands.empty()) {
             // Only the current (or nothing) is usable.
             if (current_ >= 0 && !failed_[current_]) return current_;
             return -1;
         }
-        std::uniform_int_distribution<size_t> d(0, cands.size() - 1);
-        int idx = cands[d(rng_)];
+        int idx = pickAmong(cands);
         if (recordHistory && current_ >= 0) pushHistory(current_);
         current_ = idx;
         markShown(idx);
@@ -339,6 +362,20 @@ private:
     }
 
     bool usable(int i) const { return !failed_[i] && !shown_[i] && i != current_; }
+
+    // Usable presets (see usable()) that also pass `keep`, in index order.
+    template <class Keep> std::vector<int> usableWhere(Keep keep) const {
+        std::vector<int> r;
+        for (int i = 0; i < (int)paths_.size(); i++)
+            if (usable(i) && keep(i)) r.push_back(i);
+        return r;
+    }
+    // A random element of cands; -1 when empty.
+    int pickAmong(const std::vector<int> &cands) {
+        if (cands.empty()) return -1;
+        std::uniform_int_distribution<size_t> d(0, cands.size() - 1);
+        return cands[d(rng_)];
+    }
 
     bool folderHasUnshown(int f) const {
         for (int i : folders_[f]) if (usable(i)) return true;
