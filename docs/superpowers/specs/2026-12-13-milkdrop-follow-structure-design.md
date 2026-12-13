@@ -91,8 +91,12 @@ medians:
 - Beat times from a tracker that follows local tempo (tempo range 130-230 BPM), bars of 4 beats, and the phrase
   phase: the 8- and 16-bar offset that best lines up the drops and texture changes.
 - Per bar: kick or bass present, and low, mid and high band energy.
-- Pauses (start bar, length), drops (the bar where the kick returns after a pause of 2+ bars), each drop's strength
-  (length of the pause before it, then loudness jump), and which drop is the biggest.
+- Pauses (start bar, length), drops, each drop's strength (the full-band loudness jump, 2 bars after vs 2 before),
+  and which drop is the biggest (the strongest; near-ties go to the longer pause before).
+- A drop is the bar where the kick returns after a pause of 2+ bars and then keeps going for at least 4 bars; the
+  first kick after the intro is exempt from the 4-bar rule. Drops are at least 16 bars apart: a later drop within 16
+  bars of the last kept one is dropped unless it is 3+ dB stronger, when it takes that slot; the intro-end drop is
+  never replaced (user's decision, after a listening check).
 - Texture changes: bars where the low, mid and high energy balance shifts, found with a novelty curve over bars.
 - Intro end (first steady kick) and outro start (last steady kick).
 - A steady-kick flag: false when the kick is present in under half the bars or the tempo is unreliable. Such tracks
@@ -106,27 +110,34 @@ medians:
 | First kick after the intro | Counts as a drop: hard cut (it may also be the biggest drop). |
 | Long kick stretch | Change on a 16-bar boundary when a texture change falls in that phrase; otherwise change at the cap (32 bars); never sooner than 8 bars after the last change. Blended. |
 | Pause of 1 bar | No change. Optional small accent only. |
-| Pause of 2+ bars | Dim gradually during the pause. |
-| Drop (kick returns after 2+ bars) | Hard cut to a new preset, exactly on the drop. Resets the 8/32-bar counters. |
-| Biggest drop of the track | The hard cut plus one short brightness flash (about 200 ms decay), when the flash setting is on and macOS's dim-flashing-lights setting is off. |
+| Pause of 2-3 bars | No dim (user's decision, after a listening check). |
+| Pause of 4+ bars | Dim gradually during the pause. |
+| Drop (kick returns after 2+ bars and stays 4+ bars) | Hard cut to a new preset, exactly on the drop. Resets the 8/32-bar counters. |
+| Biggest drop of the track | The hard cut plus one short brightness flash (about 200 ms decay), when the flash setting is on and macOS's dim-flashing-lights setting is off. At most once per track; no flash when the lock blocked the cut. |
 
 Pace setting: calmer (cap 64 bars), default (cap 32), busier (cap 16). Minimum gap stays 8 bars.
 
-### Preset families (my call)
+### Preset families
 - A family is a top-level category of the preset folder (in Cream of the Crop: Fractal, Hypnotic, Geometric and
   so on, about 12). Single folders are too small: about half of the user's ~190 folders hold under 20 presets and
   many hold 1-5, while a track gets 10-15 changes.
-- Within a track, the existing "Keep to similar presets" order picks presets inside the category (current folder
-  first, then sibling folders of the same category), keeping the not-shown-before record. If the category is used
-  up mid-track, the existing logic moves on as it does today.
-- A new track picks a different category.
-- With "Keep to similar presets" off, or with "Similar by: Preset settings", there are no families: the director
-  decides only when and how to change, and the existing chooser picks what.
+- While following a track, the visualizer picks presets itself, whatever the Shuffle, "Keep to similar presets" and
+  "Similar by" settings say (user's decision, after a listening check; this replaces the first plan of using the
+  "Keep to similar presets" order inside the category):
+  - at the track start, and on the drop that starts the family when the start blend was skipped, a different
+    top-level category;
+  - every other change, a random preset of the current category, preferring another subfolder than the current
+    preset's, then the same subfolder; never the current, failed or excluded presets, and unshown ones first. When
+    the whole category has been shown, a new run starts for that category alone.
+- Shuffle, "Keep to similar presets" and "Similar by" apply only to the timer and the manual keys. On the Preferences
+  page they sit with auto-advance, random extra and "Change preset on the beat" under the note "When the structure
+  can't be followed:" (user's decision).
 
 ### Timing a hard cut on the drop
 Presets load on the main thread inside `projectm_load_preset_file`, which can take long enough to see. The director
-knows the drop time ahead, so the view starts the load early by the measured recent load time, so the new preset's
-first frame lands within one frame of the drop.
+knows the drop time ahead, so the view starts the load early by the hard-cut lead: the moving average of the last 5
+measured load times, capped at 0.25 s so one slow shader compile does not pull later cuts visibly early, so the new
+preset's first frame lands close to the drop.
 
 The load (parsing, shader translation and GPU compile, all on the main thread with the GL context) freezes the
 outgoing preset for its duration, just before the drop. Every preset change already freezes like this today, so
@@ -135,7 +146,9 @@ preparing presets off the main thread needs a libprojectM patch: a separate late
 
 ### Playback position
 Taken from the same clock the audio feed uses (the visualisation stream's time, which follows what is heard), mapped
-to the track's time. A seek simply looks up the new position. Playback pause freezes the director's counters.
+to the track's time. A seek simply looks up the new position: a gap of more than 0.5 s between frames, or any
+backward jump, also counts as a seek, so nothing fires for what was jumped over. Playback pause freezes the
+director's counters.
 
 ### Fallback and switch-over
 The timer behaviour (today's auto-advance, random extra, beat changes) runs for endless streams (unknown length),
@@ -154,7 +167,8 @@ Other single tracks from a web address may download twice; acceptable, to be con
 - "Follow the music's structure": on by default. Off gives today's behaviour unchanged.
 - Pace: calmer, default, busier.
 - "Flash on the biggest drop": on by default.
-While following the structure, the auto-advance, random extra and beat-change settings apply only to the fallback.
+While following the structure, the auto-advance, random extra, beat-change, shuffle and similar-preset settings
+apply only to the fallback and the keys (user's decision for the last two).
 
 ### Keys
 - Arrow keys and R still change presets by hand; a manual change resets the director's counters.

@@ -2,6 +2,10 @@
 
 All five components are released from this repo. Each has its own detailed `CHANGELOG.md` under `components/`.
 
+## 2026-12-13
+
+- **MilkDrop Visualizer** 1.1.0: preset changes follow each track's phrases and drops (hard cut on the drop, a flash on the biggest one), with a Pace setting and a debug overlay (D).
+
 ## 2026-12-09
 
 - **MilkDrop Visualizer** 1.0.1: each launch starts with a preset not shown before, instead of the one showing at the last quit.

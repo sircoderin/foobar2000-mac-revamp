@@ -1,5 +1,13 @@
 # MilkDrop Visualizer Changelog
 
+## [1.1.0] - 2026-12-13
+
+- **Structure**: Preset changes follow each track's phrases, texture changes, intro and outro, read from the whole file in the background ("Follow the music's structure" in Preferences, on by default); a new track starts a new preset category, and changes within a track stay in it.
+- **Drops**: A hard cut lands exactly where the kick returns and stays after a pause of 2+ bars; pauses of 4+ bars dim, and "Flash on the biggest drop" adds one short flash per track (off while macOS's "Dim flashing lights" is on).
+- **Pace**: Calmer, Default or Busier sets how long a kick stretch can go without a change (64, 32 or 16 bars).
+- **Debug overlay**: D shows the bar, phrase, kick, next drop, the reason for the last change and the last preset load time, or why the timer runs.
+- **Timer**: Streams, files over 20 minutes and tracks without a steady kick keep the timer; shuffle and the similar-preset settings now apply only to the timer and the keys.
+
 ## [1.0.1] - 2026-12-09
 
 - **Starting preset**: Each launch starts with a preset not shown before (random with shuffle on, otherwise the next in order) instead of the one showing when foobar2000 last quit.

@@ -18,7 +18,7 @@ MilkDrop Visualizer ships without presets. A good collection:
 
 The default folder is `~/Library/foobar2000-v2/milkdrop-presets/` (created on first use). Change it in Preferences → MilkDrop Visualizer, which also sets auto-advance (5-300 s), its random extra, shuffle, beat changes and blend length.
 
-With "Keep to similar presets" on (default), changes stay within the current preset's folder (its style in packs sorted like cream-of-the-crop) until all of it has been shown, then move to a sibling folder in the same category before another one.
+With "Keep to similar presets" on (default), timer and key changes stay within the current preset's folder (its style in packs sorted like cream-of-the-crop) until all of it has been shown, then move to a sibling folder in the same category before another one.
 
 Experimental: set "Similar by" to "Preset settings" to instead pick, at random, one of the 5 unshown presets whose base settings (motion, echo, colours, wave style, custom shapes/waves, shaders) are closest to the current one; folders are used until those settings have been read in the background.
 
@@ -26,10 +26,31 @@ Presets already shown are remembered across restarts (`~/Library/foobar2000-v2/m
 
 ## Transitions
 
-- **Timing**: like MilkDrop 2, a change is due after the auto-advance interval (default 16 s) plus a random extra of up to 10 s, drawn again for each preset (0-30 s in Preferences).
+- **Timing**: when a track's structure can't be followed (see below), like MilkDrop 2 a change is due after the auto-advance interval (default 16 s) plus a random extra of up to 10 s, drawn again for each preset (0-30 s in Preferences).
 - **Beat changes**: on by default. Auto-advance decides when a change is due; the first strong beat after that starts the blend, and if none comes it changes 5 seconds later anyway (like MilkDrop).
-- **Blending**: every automatic change blends over the blend length (default 5 s, 1-10 s), using soft blend, warp or zoom-blur transitions only. MilkDrop used 2.7 s; set Blend there for its feel. Changes from → ← R blend over 1.7 s (MilkDrop's user blend).
+- **Blending**: every automatic change except a cut on a drop blends over the blend length (default 5 s, 1-10 s), using soft blend, warp or zoom-blur transitions only. The track-start, intro and outro blends of structure following last 8 s. MilkDrop used 2.7 s; set Blend there for its feel. Changes from → ← R blend over 1.7 s (MilkDrop's user blend).
 - **Handover**: when rendering moves to another view (window closed, "Show Here"), it continues from the preset that was showing.
+
+### Following the music's structure
+
+When a track starts, the visualizer reads the whole file in the background (about a second or two) and maps its bars, kick, pauses, drops, texture changes, intro and outro. Preset changes then follow the music instead of the timer:
+
+- **Track start**: a long blend into a new top-level preset category (Fractal, Hypnotic and so on in cream-of-the-crop).
+- **Drops**: where the kick comes back after 2 or more bars without it and keeps going, the preset changes with a hard cut exactly on the drop.
+- **Long kick stretches**: changes on 8-bar phrase boundaries when the sound changes (leads, hats, acid lines), otherwise after a set number of bars; never sooner than 8 bars after the last change.
+- **Intro and outro**: calm, long blends on 32-bar boundaries only.
+- **Pauses** of 4 or more bars dim the picture gradually.
+- **Preset choice**: within a track, each change picks another preset of the same category, preferably from another subfolder.
+
+Settings, in Preferences → MilkDrop Visualizer:
+
+- **Follow the music's structure**: on by default. Off brings back the timer for every track.
+- **Pace**: Calmer, Default or Busier: at most 64, 32 or 16 bars between changes in long kick stretches.
+- **Flash on the biggest drop**: one short white flash on the track's biggest drop, at most once per track. It never flashes while macOS's "Dim flashing lights" (Accessibility → Display) is on.
+
+The timer (auto-advance, random extra, shuffle, similar presets, beat changes) still runs for internet radio and other streams of unknown length, files longer than 20 minutes (DJ mixes, live sets), tracks without a steady kick (ambient, jazz), and when a track can't be read. Its settings sit under "When the structure can't be followed:" in Preferences. L still blocks every automatic change, and → ← R still change presets by hand.
+
+Press D in the visualizer to show the debug overlay: the bar, its place in the 16-bar phrase, kick on or off, the next drop, the reason for the last change, the pace and the last preset load time, or why the timer is running.
 
 ## Where it shows
 
@@ -49,6 +70,7 @@ When the visualizer has focus (click it to focus):
 | ← | Previous preset |
 | R | Random preset |
 | L | Lock or unlock the current preset |
+| D | Show or hide the debug overlay |
 
 ## Rendering
 
