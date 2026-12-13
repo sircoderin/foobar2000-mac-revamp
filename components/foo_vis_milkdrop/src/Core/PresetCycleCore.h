@@ -88,6 +88,9 @@ struct PresetCycle {
     void setCandidateChooser(std::function<size_t(size_t)> chooser) { chooser_ = std::move(chooser); }
     size_t folderCount() const { return folders_.size(); }
     int folderOf(int idx) const { return (idx >= 0 && idx < (int)folderOf_.size()) ? folderOf_[idx] : -1; }
+    // Groups are the top-level families: the parent directory of each preset's folder.
+    size_t groupCount() const { return groupCount_; }
+    int groupOfPreset(int idx) const { return (idx >= 0 && idx < (int)folderOf_.size()) ? groupOf_[folderOf_[idx]] : -1; }
     // Presets that must never be picked (e.g. missing textures); skipped exactly like
     // failed ones. Ignored (returns 0) when it would leave nothing usable or the size
     // does not match. Moves the current index off an excluded preset. Returns the count.
@@ -186,6 +189,35 @@ struct PresetCycle {
         current_ = cands[k];
         history_.clear();
         markShown(current_);
+        return current_;
+    }
+
+    // Moves to a usable preset in a different group than the current one (a new family
+    // for a new track). Prefers groups with unshown presets: random when shuffling,
+    // otherwise the next group in alphabetical order. One group: same as next().
+    int nextInOtherGroup() {
+        if (paths_.empty()) return -1;
+        if (groupCount_ < 2) return next();
+        markShown(current_);
+        int g = current_ >= 0 ? groupOfPreset(current_) : -1;
+        int other = pickOtherGroup(g);
+        if (other < 0) {
+            // Everything shown: start a new run, moving on rather than repeating this group.
+            resetShown();
+            other = pickOtherGroup(g);
+        }
+        int idx = -1;
+        if (other >= 0) {
+            for (int f = 0; f < (int)folders_.size() && idx < 0; f++)
+                if (groupOf_[f] == other && folderHasUnshown(f)) idx = pickInFolder(f);
+        }
+        if (idx < 0) {
+            if (current_ >= 0 && !failed_[current_]) return current_;
+            return -1;
+        }
+        if (current_ >= 0) pushHistory(current_);
+        current_ = idx;
+        markShown(idx);
         return current_;
     }
 
@@ -303,6 +335,7 @@ private:
             folderOf_[i] = id;
             folders_[id].push_back((int)i);
         }
+        groupCount_ = groupPaths.size();
     }
 
     bool usable(int i) const { return !failed_[i] && !shown_[i] && i != current_; }
@@ -329,6 +362,22 @@ private:
             return cands[d(rng_)];
         }
         return -1;
+    }
+
+    // A group other than `from` with unshown presets: random when shuffling, otherwise
+    // the next one in alphabetical order (wrapping).
+    int pickOtherGroup(int from) {
+        int ng = (int)groupCount_;
+        std::vector<int> cands;
+        for (int k = 1; k < ng; k++) {
+            int g = (from + k + ng) % ng;
+            for (int f = 0; f < (int)folders_.size(); f++)
+                if (groupOf_[f] == g && folderHasUnshown(f)) { cands.push_back(g); break; }
+        }
+        if (cands.empty()) return -1;
+        if (!shuffle_) return cands.front();
+        std::uniform_int_distribution<size_t> d(0, cands.size() - 1);
+        return cands[d(rng_)];
     }
 
     int pickInFolder(int f) {
@@ -419,6 +468,7 @@ private:
     std::vector<int> folderOf_;               // preset -> folder id
     std::vector<std::vector<int>> folders_;   // folder id -> preset indices (alphabetical)
     std::vector<int> groupOf_;                // folder id -> parent-folder id
+    size_t groupCount_ = 0;
     std::mt19937 rng_;
     int current_ = -1;
     bool shuffle_ = false;

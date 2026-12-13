@@ -179,5 +179,39 @@ int main() {
         CHECK(s2.previous() == n1, "sequential similar prev walks history");
         (void)n2;
     }
+
+    g_context = "other-group";
+    {
+        std::vector<std::string> fam = {"/p/Fractal/A/1.milk", "/p/Fractal/A/2.milk", "/p/Fractal/B/1.milk",
+                                        "/p/Hypnotic/C/1.milk", "/p/Hypnotic/C/2.milk", "/p/Hypnotic/C/3.milk"};
+        milk::PresetCycle q(fam, 1);
+        CHECK(q.groupCount() == 2, "two groups");
+        CHECK(q.groupOfPreset(0) == q.groupOfPreset(2), "Fractal folders share a group");
+        CHECK(q.groupOfPreset(0) != q.groupOfPreset(3), "Hypnotic is another group");
+        CHECK(q.groupOfPreset(99) == -1, "out of range group");
+        for (int shuffle = 0; shuffle < 2; shuffle++) {
+            milk::PresetCycle c(fam, 5);
+            c.setShuffle(shuffle == 1);
+            c.setCurrent(1);
+            int n = c.nextInOtherGroup();
+            CHECK(n >= 3 && c.current() == n, "jumps to Hypnotic");
+            int back = c.nextInOtherGroup();
+            CHECK(back >= 0 && back <= 2, "and back to Fractal");
+        }
+        milk::PresetCycle s(fam, 5);
+        s.setCurrent(0);
+        int h = s.nextInOtherGroup();
+        s.setSimilar(true);
+        bool stays = h >= 3;
+        for (int i = 0; i < 2; i++) { int x = s.next(); stays = stays && x >= 3; }
+        CHECK(stays, "similar stays in the new group until all shown");
+
+        std::vector<std::string> one = {"/p/A/1.milk", "/p/A/2.milk", "/p/B/1.milk"};
+        milk::PresetCycle a(one, 3), b(one, 3);
+        CHECK(a.groupCount() == 1, "single group");
+        CHECK(a.nextInOtherGroup() == b.next(), "single group behaves like next()");
+        milk::PresetCycle e({}, 1);
+        CHECK(e.nextInOtherGroup() == -1, "empty cycle");
+    }
     TEST_MAIN_END();
 }
