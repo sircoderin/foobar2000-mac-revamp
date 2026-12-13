@@ -79,26 +79,6 @@ static const double kMVMaxAdvance = 300.0;
     [self.view addSubview:choose];
     y += 36;
 
-    _shuffleCheck = [NSButton checkboxWithTitle:@"Shuffle presets" target:self action:@selector(shuffleChanged:)];
-    _shuffleCheck.frame = NSMakeRect(x + JLPrefsLabelWidth, y, 250, 20);
-    [self.view addSubview:_shuffleCheck];
-    y += 28;
-
-    _similarCheck = [NSButton checkboxWithTitle:@"Keep to similar presets" target:self action:@selector(similarChanged:)];
-    _similarCheck.frame = NSMakeRect(x + JLPrefsLabelWidth, y, 250, 20);
-    [self.view addSubview:_similarCheck];
-    y += 26;
-
-    NSTextField *byLabel = JLCreateLabel(@"Similar by:");
-    byLabel.frame = NSMakeRect(x + JLPrefsLabelWidth + 18, y + 3, 70, 17);
-    [self.view addSubview:byLabel];
-    _similarByPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth + 90, y, 160, 24) pullsDown:NO];
-    [_similarByPopup addItemsWithTitles:@[@"Style folder", @"Preset settings"]];
-    _similarByPopup.target = self;
-    _similarByPopup.action = @selector(similarByChanged:);
-    [self.view addSubview:_similarByPopup];
-    y += 34;
-
     _followCheck = [NSButton checkboxWithTitle:@"Follow the music's structure" target:self action:@selector(followChanged:)];
     _followCheck.frame = NSMakeRect(x + JLPrefsLabelWidth, y, 250, 20);
     [self.view addSubview:_followCheck];
@@ -119,11 +99,31 @@ static const double kMVMaxAdvance = 300.0;
     [self.view addSubview:_flashCheck];
     y += 36;
 
-    // Fallback timer: one note heads the three controls it applies to.
+    // Fallback: one note heads the controls that only apply when the structure can't be followed.
     NSTextField *timerNote = JLCreateHelperText(@"When the structure can't be followed:");
     timerNote.frame = NSMakeRect(x, y, 480, 16);
     [self.view addSubview:timerNote];
     y += 22;
+
+    _shuffleCheck = [NSButton checkboxWithTitle:@"Shuffle presets" target:self action:@selector(shuffleChanged:)];
+    _shuffleCheck.frame = NSMakeRect(x + JLPrefsLabelWidth, y, 250, 20);
+    [self.view addSubview:_shuffleCheck];
+    y += 28;
+
+    _similarCheck = [NSButton checkboxWithTitle:@"Keep to similar presets" target:self action:@selector(similarChanged:)];
+    _similarCheck.frame = NSMakeRect(x + JLPrefsLabelWidth, y, 250, 20);
+    [self.view addSubview:_similarCheck];
+    y += 26;
+
+    NSTextField *byLabel = JLCreateLabel(@"Similar by:");
+    byLabel.frame = NSMakeRect(x + JLPrefsLabelWidth + 18, y + 3, 70, 17);
+    [self.view addSubview:byLabel];
+    _similarByPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth + 90, y, 160, 24) pullsDown:NO];
+    [_similarByPopup addItemsWithTitles:@[@"Style folder", @"Preset settings"]];
+    _similarByPopup.target = self;
+    _similarByPopup.action = @selector(similarByChanged:);
+    [self.view addSubview:_similarByPopup];
+    y += 34;
 
     NSTextField *advLabel = JLCreateLabel(@"Auto-advance (s):");
     advLabel.frame = NSMakeRect(x, y + 2, JLPrefsLabelWidth, 17);
