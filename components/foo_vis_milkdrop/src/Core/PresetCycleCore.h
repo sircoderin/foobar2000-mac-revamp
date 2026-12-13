@@ -142,16 +142,16 @@ struct PresetCycle {
         return step(+1, true);
     }
 
+    // Back: the history first in every mode (in sequential mode it holds only the
+    // VJ's picks), then a step back in alphabetical order.
     int previous() {
         if (paths_.empty()) return -1;
-        if (shuffle_ || similar_) {
-            while (!history_.empty()) {
-                int idx = history_.back();
-                history_.pop_back();
-                if (idx >= 0 && idx < (int)paths_.size() && !failed_[idx] && idx != current_) {
-                    current_ = idx;
-                    return current_;
-                }
+        while (!history_.empty()) {
+            int idx = history_.back();
+            history_.pop_back();
+            if (idx >= 0 && idx < (int)paths_.size() && !failed_[idx] && idx != current_) {
+                current_ = idx;
+                return current_;
             }
         }
         return step(-1, false);

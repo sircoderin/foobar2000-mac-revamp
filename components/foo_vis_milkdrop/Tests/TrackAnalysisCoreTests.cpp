@@ -195,21 +195,31 @@ void dropSpacing() {
     using vj::analysis_detail::spaceDrops;
     std::vector<vj::Drop> drops = {{20, 6.0}, {30, 8.0}};
     std::vector<int> pauses = {2, 2};
-    spaceDrops(&drops, &pauses);
+    spaceDrops(&drops, &pauses, -1);
     CHECK(drops.size() == 1 && drops[0].bar == 20, "2 dB stronger 10 bars later: the first stays");
     drops = {{20, 6.0}, {30, 9.0}};
     pauses = {2, 4};
-    spaceDrops(&drops, &pauses);
+    spaceDrops(&drops, &pauses, -1);
     CHECK(drops.size() == 1 && drops[0].bar == 30 && pauses[0] == 4, "3 dB stronger: the second replaces it");
     drops = {{20, 6.0}, {36, 5.0}, {40, 4.0}};
     pauses = {2, 2, 3};
-    spaceDrops(&drops, &pauses);
+    spaceDrops(&drops, &pauses, -1);
     CHECK(drops.size() == 2 && drops[0].bar == 20 && drops[1].bar == 36 && pauses.size() == 2,
           "16 bars apart are both kept; spacing is from the last kept drop");
     drops = {{20, 6.0}, {28, 9.5}, {34, 9.0}};
     pauses = {2, 2, 2};
-    spaceDrops(&drops, &pauses);
+    spaceDrops(&drops, &pauses, -1);
     CHECK(drops.size() == 1 && drops[0].bar == 28, "a replacement resets the spacing");
+    // The intro-end drop is never replaced or discarded; a stronger drop close after it is discarded.
+    drops = {{16, 5.0}, {22, 9.0}, {40, 6.0}};
+    pauses = {16, 2, 2};
+    spaceDrops(&drops, &pauses, 16);
+    CHECK(drops.size() == 2 && drops[0].bar == 16 && drops[1].bar == 40 && pauses[0] == 16,
+          "the intro-end drop stays; 4 dB stronger 6 bars later is discarded");
+    drops = {{22, 9.0}, {30, 5.0}};
+    pauses = {2, 2};
+    spaceDrops(&drops, &pauses, 16);
+    CHECK(drops.size() == 1 && drops[0].bar == 22, "no intro-end drop: the rule as usual");
 
     // End to end: 2-bar pauses at 40-41 and 50-51 (drops at 42 and 52).
     for (float gain : {1.0f, 2.0f}) {

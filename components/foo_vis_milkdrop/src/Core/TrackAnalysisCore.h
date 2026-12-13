@@ -489,14 +489,16 @@ inline int biggestDrop(const std::vector<Drop> &drops, const std::vector<int> &p
 
 // Keeps drops at least kDropMinSpacingBars apart. In bar order, a drop closer
 // than that to the last kept one is discarded, unless it is kDropReplaceDb
-// or more stronger, when it replaces that one. pauseBefore stays parallel.
-inline void spaceDrops(std::vector<Drop> *drops, std::vector<int> *pauseBefore) {
+// or more stronger, when it replaces that one. A drop at introEndBar (the
+// director's family jump) is never replaced or discarded. pauseBefore stays
+// parallel.
+inline void spaceDrops(std::vector<Drop> *drops, std::vector<int> *pauseBefore, int introEndBar) {
     std::vector<Drop> keptDrops;
     std::vector<int> keptPauses;
     for (size_t i = 0; i < drops->size(); i++) {
         const Drop &d = (*drops)[i];
         if (!keptDrops.empty() && d.bar - keptDrops.back().bar < kDropMinSpacingBars) {
-            if (d.strength - keptDrops.back().strength >= kDropReplaceDb) {
+            if (keptDrops.back().bar != introEndBar && d.bar != introEndBar && d.strength - keptDrops.back().strength >= kDropReplaceDb) {
                 keptDrops.back() = d;
                 keptPauses.back() = (*pauseBefore)[i];
             }
@@ -627,7 +629,7 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
         if (e - b >= kDropMinPauseBars && run >= kDropMinRunBars) addDrop(e, e - b);
         b = e;
     }
-    spaceDrops(&map.drops, &pauseBefore);
+    spaceDrops(&map.drops, &pauseBefore, map.introEndBar);
     map.biggestDrop = biggestDrop(map.drops, pauseBefore);
 
     // Texture changes: peaks of a Gaussian-tapered novelty curve over the

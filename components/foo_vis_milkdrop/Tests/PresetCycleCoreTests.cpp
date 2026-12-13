@@ -234,16 +234,17 @@ int main() {
                   "stays in the group, in another subfolder");
             // Every pick stays in Fractal, never repeats the current, and leaves the subfolder
             // while another subfolder still has unshown presets.
+            int before = -1;
             for (int i = 0; i < 12; i++) {
-                int before = c.current();
+                before = c.current();
                 int x = c.nextInSameGroup();
                 CHECK(x != before, "never the current");
                 CHECK(groupOf(x) == 0, "never leaves the group");
             }
-            CHECK(c.previous() >= 0, "history recorded for Back");
+            CHECK(c.previous() == before, "Back returns to the preset before the last pick");
         }
         {
-            // Unshown presets in other subfolders win over the current subfolder.
+            // Other subfolders fully shown: another unshown preset of the current subfolder.
             milk::PresetCycle c(fam, 4);
             c.setCurrent(3);
             std::vector<bool> shown(fam.size(), false);
@@ -253,13 +254,18 @@ int main() {
             CHECK(n == 4, "falls back to the same subfolder when the others are shown");
         }
         {
-            // Back uses the history in shuffle or similar mode, as after nextInOtherGroup().
+            // Back with shuffle and similar off: the VJ pick's history first, then alphabetical.
             milk::PresetCycle c(fam, 9);
-            c.setShuffle(true);
-            c.setCurrent(0);
+            c.setCurrent(3);
             int p = c.nextInSameGroup();
-            CHECK(c.previous() == 0, "Back returns to the preset before");
-            (void)p;
+            CHECK(p >= 0 && p != 3, "VJ pick");
+            CHECK(c.previous() == 3, "Back returns to the preset before the VJ pick");
+            CHECK(c.previous() == 2, "then steps alphabetically");
+            milk::PresetCycle sh(fam, 9);
+            sh.setShuffle(true);
+            sh.setCurrent(0);
+            sh.nextInSameGroup();
+            CHECK(sh.previous() == 0, "Back with shuffle on");
         }
         {
             // Failed presets are skipped: only Fractal/C/1 is left outside subfolder A.
@@ -268,6 +274,18 @@ int main() {
             c.skipFailed(4);
             c.setCurrent(0);
             CHECK(c.nextInSameGroup() == 5, "skips failed presets");
+        }
+        {
+            // A failed current only happens once everything failed (skipFailed and
+            // setExcluded move off it): everything else failed returns the current,
+            // everything failed returns -1.
+            milk::PresetCycle c(fam, 5);
+            c.setCurrent(0);
+            for (int i = 1; i < (int)fam.size(); i++) c.skipFailed(i);
+            CHECK(c.current() == 0, "only preset 0 left");
+            CHECK(c.nextInSameGroup() == 0, "everything else failed: stays on the current");
+            CHECK(c.skipFailed(0) == -1 && c.current() == 0, "current failed too");
+            CHECK(c.nextInSameGroup() == -1, "everything failed, the current included: -1");
         }
         {
             // One subfolder in the group: another preset of that subfolder.
