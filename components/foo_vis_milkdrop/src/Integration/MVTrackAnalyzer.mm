@@ -7,6 +7,7 @@
 #import "MVConfig.h"
 #include "../fb2k_sdk.h"
 #include <foobar2000/helpers/input_helpers.h>
+#include "../Core/MonoDecimatorCore.h"
 #include "../Core/VJDirectorCore.h"
 
 #include <atomic>
@@ -16,44 +17,21 @@
 #include <exception>
 #include <vector>
 
+// Debug builds only (DEBUG=1): the public API is main-thread only.
+#if DEBUG
+#define MV_ASSERT_MAIN_THREAD() NSAssert(NSThread.isMainThread, @"MVTrackAnalyzer is main-thread only")
+#else
+#define MV_ASSERT_MAIN_THREAD() ((void)0)
+#endif
+
 namespace {
 
-// Downmixes chunks to mono and box-averages them by `factor` on the fly (the
-// same decimation analyzeTrack does), carrying the partial sum across chunks.
-class MonoDecimator {
-public:
-    explicit MonoDecimator(size_t factor) : m_factor(factor) {}
-
-    void reserve(size_t outputFrames) { m_out.reserve(outputFrames); }
-
-    template <typename Sample>
-    void push(const Sample *data, size_t frames, unsigned channels) {
-        for (size_t i = 0; i < frames; i++) {
-            double sum = 0;
-            for (unsigned c = 0; c < channels; c++) sum += (double)data[i * channels + c];
-            double mono = sum / (double)channels;
-            m_sum += std::isfinite(mono) ? mono : 0.0;
-            if (++m_count == m_factor) {
-                m_out.push_back((float)(m_sum / (double)m_factor));
-                m_sum = 0;
-                m_count = 0;
-            }
-        }
-    }
-
-    size_t factor() const { return m_factor; }
-    const std::vector<float> &samples() const { return m_out; }
-
-private:
-    size_t m_factor;
-    double m_sum = 0;
-    size_t m_count = 0;
-    std::vector<float> m_out;
-};
-
-// Margin over kMaxAnalysedSeconds before a decode is given up, for files that
-// report a shorter length than they decode to.
-constexpr double kDecodeLimitSeconds = vj::kMaxAnalysedSeconds + 60.0;
+// Gives up on files that decode to more than the analysed limit, whatever
+// length they report.
+constexpr double kDecodeLimitSeconds = vj::kMaxAnalysedSeconds + vj::kDecodeMarginSeconds;
+// Buffer reserve over the reported length, so a slightly longer decode does
+// not reallocate (and briefly double) the buffer.
+constexpr double kReserveSlack = 1.05;
 
 std::shared_ptr<const vj::TrackMap> MVDecodeAndAnalyze(const char *path, uint32_t subsong,
                                                        abort_callback_impl &abort) {
@@ -75,7 +53,7 @@ std::shared_ptr<const vj::TrackMap> MVDecodeAndAnalyze(const char *path, uint32_
     }
 
     audio_chunk_impl chunk;
-    std::unique_ptr<MonoDecimator> decimator;
+    std::unique_ptr<vj::MonoDecimator> decimator;
     unsigned rate = 0;
     double decodedSeconds = 0;
     while (true) {
@@ -86,10 +64,10 @@ std::shared_ptr<const vj::TrackMap> MVDecodeAndAnalyze(const char *path, uint32_
         const unsigned channels = chunk.get_channels();
         if (!decimator) {
             rate = chunkRate;
-            const size_t factor = (size_t)std::max(1L, std::lround((double)rate / vj::kInternalRate));
-            decimator = std::make_unique<MonoDecimator>(factor);
+            decimator = std::make_unique<vj::MonoDecimator>(vj::decimationFactor((double)rate));
             if (lengthSeconds > 0 && lengthSeconds <= kDecodeLimitSeconds)
-                decimator->reserve((size_t)std::ceil(lengthSeconds * (double)rate / (double)factor) + 1);
+                decimator->reserve(
+                    (size_t)std::ceil(lengthSeconds * kReserveSlack * (double)rate / (double)decimator->factor()) + 1);
         } else if (chunkRate != rate) {
             return nullptr;   // sample rate changed mid-stream
         }
@@ -138,6 +116,7 @@ std::shared_ptr<const vj::TrackMap> MVDecodeAndAnalyze(const char *path, uint32_
             subsong:(uint32_t)subsong
                 key:(NSString *)key
          completion:(MVTrackAnalysisCompletion)completion {
+    MV_ASSERT_MAIN_THREAD();
     if (_shutDown || g_mvShutDown.load()) return;
     [self cancel];
 
@@ -197,6 +176,7 @@ std::shared_ptr<const vj::TrackMap> MVDecodeAndAnalyze(const char *path, uint32_
 }
 
 - (void)cancel {
+    MV_ASSERT_MAIN_THREAD();
     if (_abort) _abort->abort();
     _abort.reset();
     _completion = nil;
@@ -204,6 +184,7 @@ std::shared_ptr<const vj::TrackMap> MVDecodeAndAnalyze(const char *path, uint32_
 }
 
 - (void)shutdown {
+    MV_ASSERT_MAIN_THREAD();
     if (_shutDown) return;
     _shutDown = YES;
     [self cancel];

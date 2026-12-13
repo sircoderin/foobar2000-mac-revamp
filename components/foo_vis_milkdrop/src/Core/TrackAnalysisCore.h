@@ -21,6 +21,7 @@
 #pragma once
 
 #include "BeatTrackCore.h"
+#include "MonoDecimatorCore.h"
 
 #include <algorithm>
 #include <cmath>
@@ -82,6 +83,11 @@ constexpr int kTextureEdgeBars = 2;        // no texture within this of a pause 
 constexpr int kPhraseBars = 8;
 constexpr int kMinBars = 32;
 constexpr double kMinConfidence = 0.1;
+
+// Box-average decimation factor for a sample rate: max(1, round(sampleRate / kInternalRate)).
+inline size_t decimationFactor(double sampleRate) {
+    return (size_t)std::max(1L, std::lround(sampleRate / kInternalRate));
+}
 
 struct Pause { int startBar; int bars; };
 struct Drop { int bar; double strength; };          // strength: full-band dB jump, 2 bars after vs 2 before
@@ -180,7 +186,6 @@ private:
     std::vector<double> cos_, sin_;
 };
 
-// Per-frame band energies and full-band spectral flux.
 // Non-owning view of the (decimated) input samples.
 struct Samples {
     const float *data;
@@ -190,6 +195,7 @@ struct Samples {
     float operator[](size_t i) const { return data[i]; }
 };
 
+// Per-frame band energies and full-band spectral flux.
 struct Frames {
     std::vector<float> low, mid, high, full, flux;
     size_t size() const { return low.size(); }
@@ -492,19 +498,16 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
 
     // Decimate with a box average. Factor 1 with all-finite input is used in
     // place, without a copy.
-    const size_t factor = (size_t)std::max(1L, std::lround(sampleRate / kInternalRate));
+    const size_t factor = decimationFactor(sampleRate);
     const double rate = sampleRate / (double)factor;
     const bool inPlace = factor == 1 && std::all_of(mono, mono + frames, [](float v) { return std::isfinite(v); });
-    std::vector<float> decimated(inPlace ? 0 : frames / factor);
-    for (size_t i = 0; i < decimated.size(); i++) {
-        double s = 0;
-        for (size_t k = 0; k < factor; k++) {
-            float v = mono[i * factor + k];
-            s += std::isfinite(v) ? v : 0.0f;
-        }
-        decimated[i] = (float)(s / (double)factor);
+    MonoDecimator decimator(factor);
+    if (!inPlace) {
+        decimator.reserve(frames / factor);
+        decimator.push(mono, frames, 1);
     }
-    const Samples x = inPlace ? Samples{mono, frames} : Samples{decimated.data(), decimated.size()};
+    const Samples x = inPlace ? Samples{mono, frames}
+                              : Samples{decimator.samples().data(), decimator.samples().size()};
 
     Frames fr;
     if (!computeFrames(x, rate, stop, &fr) || stop()) return TrackMap{};

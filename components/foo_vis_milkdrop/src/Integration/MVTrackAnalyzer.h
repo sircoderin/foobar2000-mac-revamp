@@ -37,7 +37,8 @@ typedef void (^MVTrackAnalysisCompletion)(NSString *key, std::shared_ptr<const v
 // Aborts the running job; its completion never fires.
 - (void)cancel;
 
-// Idempotent. Cancels the running job; later requests are ignored.
+// Idempotent, safe when no job ever ran. Cancels the running job; later
+// requests are ignored. Called at quit by MVVisualizerShutdownAll.
 - (void)shutdown;
 
 @end

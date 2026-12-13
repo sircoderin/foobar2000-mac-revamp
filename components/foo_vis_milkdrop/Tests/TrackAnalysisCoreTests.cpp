@@ -79,6 +79,28 @@ void structure() {
     for (size_t i = 1; i < map.drops.size(); i++) CHECK(map.drops[i].bar > map.drops[i - 1].bar, "drops ascending");
 }
 
+// Factor 1 with non-finite samples takes the copying path, which treats them
+// as 0: the map equals the one for the same audio with zeros there.
+void nonFiniteAtFactorOne() {
+    g_context = "NaN at 22050 Hz";
+    SynthSpec spec;
+    spec.bars = 64;
+    spec.kickOff = {{0, 8}, {40, 4}, {56, 8}};
+    std::vector<float> clean = synthesize(spec, nullptr);
+    std::vector<float> dirty = clean;
+    for (size_t i : {(size_t)100, clean.size() / 3, clean.size() / 2 + 7}) {
+        clean[i] = 0.0f;
+        dirty[i] = NAN;
+    }
+    dirty[clean.size() / 4] = INFINITY;
+    clean[clean.size() / 4] = 0.0f;
+    vj::TrackMap a = analyze(clean, spec.sampleRate), b = analyze(dirty, spec.sampleRate);
+    CHECK(a.steadyKick && b.steadyKick, "steady kick with NaN in the input");
+    CHECK(a.barStarts == b.barStarts && a.bpm == b.bpm, "same grid as zeros");
+    CHECK(dropBars(a) == dropBars(b) && a.introEndBar == b.introEndBar && a.outroStartBar == b.outroStartBar,
+          "same structure as zeros");
+}
+
 void decimation() {
     g_context = "decimation 44100 Hz";
     SynthSpec spec;
@@ -330,6 +352,7 @@ int main() {
     notSteady();
     structure();
     decimation();
+    nonFiniteAtFactorOne();
     oneBarGaps();
     texture();
     dropStrength();
