@@ -22,7 +22,7 @@ struct SynthSpec {
     int bars = 200;
     std::vector<std::pair<int, int>> kickOff; /* (startBar, bars) with no kick */
     int hatsDenseFromBar = -1;
-    double seconds = 0 /* 0 = from bars */;
+    double seconds = 0; // rendered length: 0 = from bars; otherwise pads with silence or truncates
     bool kick = true; // false: no kick and no bass anywhere (hats only)
     uint32_t seed = 1;
 };

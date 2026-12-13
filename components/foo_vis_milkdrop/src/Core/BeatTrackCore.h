@@ -134,6 +134,8 @@ inline double estimatePeriod(const std::vector<double> &o, double fps, double *c
         double shift = 0.5 * (a - c) / denom;
         if (std::fabs(shift) < 1.0) period += shift;
     }
+    // A refinement at the edge of the lag range must not leave the tempo range.
+    period = std::min(lagHi, std::max(lagLo, period));
     *confidence = std::min(1.0, std::max(0.0, b));
     return period;
 }
@@ -152,7 +154,7 @@ inline BeatTrack trackBeats(const std::vector<float> &onset, double framesPerSec
     double period = beat_detail::estimatePeriod(o, framesPerSecond, &confidence);
     result.confidence = confidence;
     if (!(period > 0)) return result;
-    result.bpm = 60.0 * framesPerSecond / period;
+    result.bpm = std::min(kMaxBpm, std::max(kMinBpm, 60.0 * framesPerSecond / period)); // exact range despite rounding
 
     // Normalise the onset by its standard deviation so the tightness weight
     // has a fixed meaning.

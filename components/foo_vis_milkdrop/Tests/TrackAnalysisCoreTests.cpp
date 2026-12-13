@@ -1,0 +1,261 @@
+#include "TestHarness.h"
+#include "SyntheticTrack.h"
+#include "../src/Core/TrackAnalysisCore.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+
+namespace {
+
+const std::function<bool()> kNever = [] { return false; };
+
+vj::TrackMap analyze(const std::vector<float> &audio, double sr) {
+    return vj::analyzeTrack(audio.data(), audio.size(), sr, kNever);
+}
+
+// Largest distance between a detected bar start and the true downbeat of the
+// same bar; 1e9 when the bar counts differ.
+double worstBarError(const vj::TrackMap &map, const std::vector<double> &downbeats) {
+    if (map.barStarts.size() != downbeats.size()) return 1e9;
+    double worst = 0;
+    for (size_t i = 0; i < downbeats.size(); i++)
+        worst = std::max(worst, std::fabs(map.barStarts[i] - downbeats[i]));
+    return worst;
+}
+
+bool hasPause(const vj::TrackMap &map, int startBar, int bars) {
+    for (const vj::Pause &p : map.pauses)
+        if (p.startBar == startBar && p.bars == bars) return true;
+    return false;
+}
+
+std::vector<int> dropBars(const vj::TrackMap &map) {
+    std::vector<int> bars;
+    for (const vj::Drop &d : map.drops) bars.push_back(d.bar);
+    return bars;
+}
+
+std::string join(const std::vector<int> &v) {
+    std::string s;
+    for (int x : v) s += (s.empty() ? "" : ",") + std::to_string(x);
+    return s;
+}
+
+// Multiplies bars [fromBar, toBar) of the rendered audio by `gain`.
+void scaleBars(std::vector<float> &audio, double sr, const std::vector<double> &downbeats, int fromBar, int toBar,
+               float gain) {
+    size_t first = (size_t)std::lround(downbeats[(size_t)fromBar] * sr);
+    size_t last = toBar < (int)downbeats.size() ? (size_t)std::lround(downbeats[(size_t)toBar] * sr) : audio.size();
+    for (size_t i = first; i < last && i < audio.size(); i++) audio[i] *= gain;
+}
+
+void structure() {
+    g_context = "structure 175 BPM";
+    SynthSpec spec;
+    spec.bars = 200;
+    spec.kickOff = {{0, 16}, {96, 4}, {180, 20}};
+    std::vector<double> downbeats;
+    std::vector<float> audio = synthesize(spec, &downbeats);
+    vj::TrackMap map = analyze(audio, spec.sampleRate);
+    double worst = worstBarError(map, downbeats);
+    printf("  structure: bpm %.3f, bars %zu, intro %d, outro %d, drops {%s}, worst bar error %.1f ms\n", map.bpm,
+           map.barStarts.size(), map.introEndBar, map.outroStartBar, join(dropBars(map)).c_str(), worst * 1000);
+    CHECK_EQ(map.introEndBar, 16, "intro ends at bar 16");
+    CHECK_EQ(map.outroStartBar, 180, "outro starts at bar 180");
+    CHECK(hasPause(map, 96, 4), "pause {96, 4}");
+    CHECK(dropBars(map) == std::vector<int>({16, 100}), "drops at 16 and 100");
+    CHECK(map.steadyKick, "steady kick");
+    CHECK(std::fabs(map.bpm - 175) < 1.0, "bpm");
+    CHECK(std::fabs(map.durationSeconds - downbeats.back() - 4 * 60.0 / 175) < 0.01, "duration");
+    CHECK_EQ(map.barStarts.size(), 200, "200 bars");
+    CHECK(worst <= 0.040, "bar starts within 40 ms of the downbeats (22050 Hz)");
+    CHECK(map.biggestDrop >= 0 && map.biggestDrop < (int)map.drops.size(), "biggest drop set");
+    CHECK(map.phraseOffset >= 0 && map.phraseOffset < 8, "phrase offset in range");
+    CHECK_EQ(map.kick.size(), map.barStarts.size(), "kick flag per bar");
+    CHECK(map.kick.size() == 200 && map.kick[10] == 0 && map.kick[50] == 1 && map.kick[97] == 0 && map.kick[190] == 0,
+          "kick flags");
+    for (size_t i = 1; i < map.drops.size(); i++) CHECK(map.drops[i].bar > map.drops[i - 1].bar, "drops ascending");
+}
+
+void decimation() {
+    g_context = "decimation 44100 Hz";
+    SynthSpec spec;
+    spec.sampleRate = 44100;
+    spec.bpmStart = spec.bpmEnd = 160;
+    spec.bars = 64;
+    spec.kickOff = {{0, 8}, {40, 4}, {56, 8}};
+    std::vector<double> downbeats;
+    std::vector<float> audio = synthesize(spec, &downbeats);
+    vj::TrackMap map = analyze(audio, spec.sampleRate);
+    double worst = worstBarError(map, downbeats);
+    printf("  44100 Hz: bpm %.3f, bars %zu, intro %d, outro %d, worst bar error %.1f ms\n", map.bpm,
+           map.barStarts.size(), map.introEndBar, map.outroStartBar, worst * 1000);
+    CHECK_EQ(map.barStarts.size(), 64, "64 bars");
+    CHECK(worst <= 0.040, "bar starts within 40 ms of the downbeats (44100 Hz)");
+    CHECK_EQ(map.introEndBar, 8, "intro");
+    CHECK_EQ(map.outroStartBar, 56, "outro");
+    CHECK(dropBars(map) == std::vector<int>({8, 44}), "drops");
+    CHECK(map.steadyKick, "steady kick");
+}
+
+void oneBarGaps() {
+    g_context = "7 on, 1 off";
+    SynthSpec spec;
+    spec.bars = 160;
+    for (int bar = 7; bar < spec.bars; bar += 8) spec.kickOff.push_back({bar, 1});
+    std::vector<double> downbeats;
+    std::vector<float> audio = synthesize(spec, &downbeats);
+    vj::TrackMap map = analyze(audio, spec.sampleRate);
+    printf("  7 on 1 off: intro %d, outro %d, pauses %zu, drops {%s}, worst bar error %.1f ms\n", map.introEndBar,
+           map.outroStartBar, map.pauses.size(), join(dropBars(map)).c_str(), worstBarError(map, downbeats) * 1000);
+    bool onlyIntro = map.drops.empty() || (map.drops.size() == 1 && map.drops[0].bar == map.introEndBar);
+    CHECK(onlyIntro, "only the intro-end drop, if any");
+    for (const vj::Drop &d : map.drops) CHECK(d.bar % 8 != 0 || d.bar == map.introEndBar, "no drop after a 1-bar gap");
+    CHECK(!map.pauses.empty(), "1-bar pauses recorded");
+    for (const vj::Pause &p : map.pauses) CHECK_EQ(p.bars, 1, "pauses are 1 bar");
+    CHECK(hasPause(map, 15, 1) && hasPause(map, 79, 1) && hasPause(map, 151, 1), "pauses at the gaps");
+    CHECK(map.steadyKick, "steady kick");
+}
+
+void texture() {
+    g_context = "texture";
+    SynthSpec spec;
+    spec.bars = 160;
+    spec.hatsDenseFromBar = 64;
+    std::vector<double> downbeats;
+    std::vector<float> audio = synthesize(spec, &downbeats);
+    vj::TrackMap map = analyze(audio, spec.sampleRate);
+    printf("  texture: texture bars {%s}\n", join(map.textureBars).c_str());
+    bool near64 = false;
+    for (int b : map.textureBars) near64 = near64 || std::abs(b - 64) <= 2;
+    CHECK(near64, "a texture bar within 2 of bar 64");
+    CHECK(std::is_sorted(map.textureBars.begin(), map.textureBars.end()), "texture bars ascending");
+}
+
+// Pauses of 2 bars (24-25) and 8 bars (72-79); the bars after `louderBar` are
+// played 6 dB louder.
+vj::TrackMap dropTrack(int louderBar) {
+    SynthSpec spec;
+    spec.bars = 96;
+    spec.kickOff = {{24, 2}, {72, 8}};
+    std::vector<double> downbeats;
+    std::vector<float> audio = synthesize(spec, &downbeats);
+    scaleBars(audio, spec.sampleRate, downbeats, louderBar, louderBar + 4, 2.0f);
+    return analyze(audio, spec.sampleRate);
+}
+
+void dropStrength() {
+    g_context = "drop strength";
+    vj::TrackMap loud8 = dropTrack(80);
+    CHECK(dropBars(loud8) == std::vector<int>({26, 80}), "drops after both pauses");
+    if (loud8.drops.size() == 2) {
+        printf("  drop strength, 8-bar pause louder: %.1f dB / %.1f dB\n", loud8.drops[0].strength,
+               loud8.drops[1].strength);
+        CHECK(loud8.biggestDrop == 1, "biggest drop is the louder return after 8 bars");
+        CHECK(std::fabs(loud8.drops[1].strength - loud8.drops[0].strength - 6.0) < 1.5, "6 dB stronger");
+    }
+    vj::TrackMap loud2 = dropTrack(26);
+    CHECK(dropBars(loud2) == std::vector<int>({26, 80}), "drops after both pauses");
+    if (loud2.drops.size() == 2) {
+        printf("  drop strength, 2-bar pause louder: %.1f dB / %.1f dB\n", loud2.drops[0].strength,
+               loud2.drops[1].strength);
+        CHECK(loud2.biggestDrop == 0, "loudness outranks pause length");
+    }
+}
+
+void notSteady() {
+    g_context = "review focus 1";
+    {
+        SynthSpec spec;
+        spec.bars = 30;
+        spec.seconds = 40;
+        std::vector<float> audio = synthesize(spec, nullptr);
+        vj::TrackMap map = analyze(audio, spec.sampleRate);
+        printf("  40 s interlude: bars %zu, steady %d\n", map.barStarts.size(), (int)map.steadyKick);
+        CHECK(!map.steadyKick, "40 s interlude is not steady");
+    }
+    {
+        const double sr = 22050;
+        std::vector<float> sine((size_t)(60 * sr));
+        for (size_t i = 0; i < sine.size(); i++) sine[i] = (float)(0.5 * std::sin(2 * 3.14159265358979323846 * 220 * i / sr));
+        vj::TrackMap map = analyze(sine, sr);
+        CHECK(!map.steadyKick, "220 Hz sine is not steady");
+        CHECK(std::fabs(map.durationSeconds - 60) < 0.01, "sine duration");
+    }
+    {
+        std::vector<float> silence((size_t)(10 * 22050), 0.0f);
+        vj::TrackMap map = analyze(silence, 22050);
+        CHECK(!map.steadyKick, "silence is not steady");
+    }
+    {
+        SynthSpec spec;
+        spec.bars = 64;
+        spec.kick = false;
+        std::vector<float> audio = synthesize(spec, nullptr);
+        vj::TrackMap map = analyze(audio, spec.sampleRate);
+        CHECK(!map.steadyKick, "hats only is not steady");
+    }
+    CHECK(!vj::analyzeTrack(nullptr, 0, 22050, kNever).steadyKick, "no audio");
+    std::vector<float> some(22050, 0.1f);
+    CHECK(!vj::analyzeTrack(some.data(), some.size(), 0, kNever).steadyKick, "zero sample rate");
+    CHECK(!vj::analyzeTrack(some.data(), some.size(), NAN, kNever).steadyKick, "NaN sample rate");
+    CHECK(!vj::analyzeTrack(some.data(), some.size(), 1000, kNever).steadyKick, "very low sample rate");
+}
+
+void aborted() {
+    g_context = "aborted";
+    SynthSpec spec;
+    spec.bars = 48;
+    std::vector<float> audio = synthesize(spec, nullptr);
+    vj::TrackMap now = vj::analyzeTrack(audio.data(), audio.size(), spec.sampleRate, [] { return true; });
+    CHECK(!now.steadyKick && now.barStarts.empty(), "aborted from the start");
+    int calls = 0;
+    vj::TrackMap later = vj::analyzeTrack(audio.data(), audio.size(), spec.sampleRate, [&] { return ++calls > 3; });
+    CHECK(!later.steadyKick && later.barStarts.empty() && later.drops.empty(), "aborted part-way");
+    CHECK(calls > 3, "predicate polled during the analysis");
+    vj::TrackMap full = vj::analyzeTrack(audio.data(), audio.size(), spec.sampleRate, kNever);
+    CHECK(full.steadyKick && full.barStarts.size() == 48, "the same track unaborted");
+}
+
+void barLookup() {
+    g_context = "barAt / barStart";
+    vj::TrackMap map;
+    for (int b = 0; b < 10; b++) map.barStarts.push_back(1.0 + 0.5 * b);
+    CHECK_EQ(map.barAt(0.5), -1, "before the first bar");
+    CHECK_EQ(map.barAt(1.0), 0, "first bar start");
+    CHECK_EQ(map.barAt(3.6), 5, "inside bar 5");
+    CHECK_EQ(map.barAt(3.5), 5, "bar 5 start");
+    CHECK_EQ(map.barAt(100), 9, "past the end: last bar");
+    CHECK(std::fabs(map.barStart(5) - 3.5) < 1e-9, "barStart inside");
+    CHECK(std::fabs(map.barStart((int)map.barStarts.size() + 2) - 7.0) < 1e-9, "extrapolated past the end");
+    CHECK(std::fabs(map.barStart(-2) - 0.0) < 1e-9, "extrapolated before the start");
+    vj::TrackMap empty;
+    CHECK_EQ(empty.barAt(1.0), -1, "empty map");
+    CHECK(empty.barStart(3) == 0, "empty map start");
+    vj::TrackMap one;
+    one.barStarts = {2.0};
+    CHECK_EQ(one.barAt(5), 0, "one bar");
+    CHECK(std::isfinite(one.barStart(3)), "one bar extrapolation finite");
+}
+
+} // namespace
+
+int main() {
+    g_context = "constants";
+    CHECK(vj::kInternalRate == 22050 && vj::kFftSize == 2048 && vj::kHop == 512, "analysis frame");
+    CHECK(vj::kKickThresholdDb == 6 && vj::kSteadyRunBars == 4 && vj::kDropMinPauseBars == 2, "rules");
+    CHECK(vj::kMinBars == 32 && vj::kMinConfidence == 0.1, "steady thresholds");
+
+    barLookup();
+    aborted();
+    notSteady();
+    structure();
+    decimation();
+    oneBarGaps();
+    texture();
+    dropStrength();
+
+    TEST_MAIN_END();
+}
