@@ -466,6 +466,7 @@ int main() {
     CHECK(vj::kAnalysisHoldoffSeconds == 5.0 && vj::kMaxAnalysedSeconds == 1200.0, "analysis gates");
     CHECK(vj::kPositionOffsetSeconds == 0.0 && vj::kLongBlendSeconds == 8.0, "timing");
     CHECK(vj::kMaxFrameGapSeconds == 0.5 && vj::kStatusPhraseBars == 16, "frame gap, status phrase");
+    CHECK(vj::kMaxHardCutLeadSeconds == 0.25, "hard-cut lead cap");
     CHECK(vj::kLoadTimeAverageCount == 5 && vj::kInitialLoadSeconds == 0.03, "load time average");
 
     trackStart();

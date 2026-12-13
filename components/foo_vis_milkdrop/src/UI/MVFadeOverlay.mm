@@ -4,6 +4,8 @@
 //
 
 #import "MVFadeOverlay.h"
+#include "../fb2k_sdk.h"
+#include <string>
 
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"   // OpenGL is deprecated but required here
 
@@ -23,6 +25,15 @@ const char *kFragmentSource =
     "out vec4 fragColor;\n"
     "void main() { fragColor = uColor; }\n";
 
+// The info log, cut to a length that fits one console line.
+template <typename GetLog>
+std::string infoLog(GLuint object, GetLog getLog) {
+    char buf[512] = {0};
+    GLsizei len = 0;
+    getLog(object, (GLsizei)(sizeof(buf) - 1), &len, buf);
+    return std::string(buf, (size_t)(len > 0 ? len : 0));
+}
+
 GLuint compile(GLenum type, const char *source) {
     GLuint s = glCreateShader(type);
     if (!s) return 0;
@@ -31,6 +42,8 @@ GLuint compile(GLenum type, const char *source) {
     GLint ok = GL_FALSE;
     glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
     if (ok != GL_TRUE) {
+        FB2K_console_formatter() << "[MilkDrop Visualizer] Overlay shader compile failed: "
+                                 << infoLog(s, glGetShaderInfoLog).c_str();
         glDeleteShader(s);
         return 0;
     }
@@ -60,6 +73,8 @@ bool MVFadeOverlay::create() {
     GLint ok = GL_FALSE;
     glGetProgramiv(p, GL_LINK_STATUS, &ok);
     if (ok != GL_TRUE) {
+        FB2K_console_formatter() << "[MilkDrop Visualizer] Overlay program link failed: "
+                                 << infoLog(p, glGetProgramInfoLog).c_str();
         glDeleteProgram(p);
         return false;
     }

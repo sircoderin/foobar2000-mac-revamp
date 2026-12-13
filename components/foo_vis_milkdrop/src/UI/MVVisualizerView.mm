@@ -969,7 +969,8 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     projectm_opengl_render_frame(_pm);
     if (_isActiveRenderer) {
         vj::Visual v = [[MVStructureFollower shared] visual];
-        _fade.draw(v.dim, v.flash);   // nothing when both are 0
+        // The follower only decides in Render; a flash must not freeze on a paused frame.
+        _fade.draw(v.dim, state == milk::RenderState::Render ? v.flash : 0.0f);   // nothing when both are 0
     }
 }
 
@@ -985,7 +986,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         _following = following;
         if (_cgl && _pm) {
             ScopedCGL lock(_cgl);
-            projectm_set_hard_cut_enabled(_pm, (MVChangeOnBeat() && !_following) ? true : false);
+            [self mv_applyTransitionSettings];
         }
     }
     if (d.action == vj::Action::None) return;
@@ -1218,9 +1219,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
             feats[i] = milk::parsePresetFeatures(buf);
         }
         auto table = std::make_shared<std::vector<float>>(milk::normalizePresetFeatures(feats));
-        mach_timebase_info_data_t tb;
-        mach_timebase_info(&tb);
-        double ms = (double)(mach_absolute_time() - t0) * tb.numer / tb.denom / 1.0e6;
+        double ms = [weakSelf mv_secondsFromHostTicks:mach_absolute_time() - t0] * 1000.0;
         size_t count = paths->size();
         dispatch_async(dispatch_get_main_queue(), ^{
             MVVisualizerView *strongSelf = weakSelf;
