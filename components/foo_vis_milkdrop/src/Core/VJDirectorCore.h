@@ -11,8 +11,12 @@
 //  Rules (a boundary is the start of a bar b crossed since the last call,
 //  lastPosition < barStart(b) <= position; only the latest crossed boundary
 //  is evaluated; at most one decision per call, in this order):
+//   0. A gap of more than kMaxFrameGapSeconds since the last call, or any
+//      backward jump, is an implicit noteSeek (nothing fires for what was
+//      jumped over).
 //   1. The first update after an announced track start: a long blend to a new
-//      family.
+//      family, unless a drop lies fewer than 8 bars ahead (that drop then
+//      starts the family).
 //   2. A drop whose bar start lies in (lastPosition, position + hardCutLead]:
 //      hard cut (the biggest drop says so). Resets the last-change bar.
 //   3. Intro or outro boundary on a 32-bar phrase, 8+ bars after the last
@@ -20,7 +24,11 @@
 //   4. Kick-stretch boundary on an 8-bar phrase, 8+ bars after the last
 //      change: texture change when a texture bar snaps to it, else the cap on
 //      a 16-bar boundary once the pace's cap has passed.
-//   5. Rules 3-4 are skipped when a drop is within the next 4 bars.
+//   5. Rules 3-4 are skipped when a drop lies fewer than 8 bars ahead, so
+//      blended changes keep the 8-bar minimum to drops too (drops themselves
+//      are exempt).
+//  The biggest-drop flash runs at most once per Director, only after update
+//  has returned its hard cut.
 //  Every rule number is a named constant below.
 //
 
@@ -39,6 +47,7 @@ constexpr double kAnalysisHoldoffSeconds = 5.0;   // a track must play this long
 constexpr double kMaxAnalysedSeconds = 1200.0;    // longer files keep the timer
 constexpr double kPositionOffsetSeconds = 0.0;    // added to the playback position before asking the director
 constexpr double kLongBlendSeconds = 8.0;         // blend length for longBlend decisions
+constexpr double kMaxFrameGapSeconds = 0.5;       // a longer gap between updates (or going back) is a seek
 
 // Change rules.
 constexpr int kMinBarsBetweenChanges = 8;
@@ -47,7 +56,8 @@ constexpr int kTextureSnapBars = 8;                // texture changes land on th
 constexpr int kTextureWindowBars = 4;              // ... from at most this far away
 constexpr int kCapBoundaryBars = 16;
 constexpr int kIntroOutroBoundaryBars = 32;
-constexpr int kDropShadowBars = 4;                 // no boundary change this close before a drop
+constexpr int kDropShadowBars = 8;                 // no boundary change fewer than this many bars before a drop
+constexpr int kStatusPhraseBars = 16;              // status().phrasePos counts within this phrase
 
 // Overlay.
 constexpr float kDimMax = 0.45f;                   // black overlay alpha at the end of a 2+ bar pause
@@ -90,26 +100,28 @@ public:
     Director(TrackMap map, DirectorSettings s, bool announceTrackStart, double startPosition)
         : map_(std::move(map)), settings_(s), announce_(announceTrackStart), pendingStart_(announceTrackStart),
           lastPosition_(startPosition), lastChangeBar_(map_.barAt(startPosition)), fired_(map_.drops.size(), false) {
-        for (size_t i = 0; i < map_.drops.size(); i++) fired_[i] = map_.barStart(map_.drops[i].bar) <= startPosition;
+        markPassedDrops(startPosition);
     }
 
     // At most one decision per call. hardCutLead: seconds a hard cut is
     // issued ahead of its drop (the measured preset-load time).
     Decision update(double position, double hardCutLead) {
+        const bool jumped = position < lastPosition_ || position - lastPosition_ > kMaxFrameGapSeconds;
+        if (jumped) noteSeek(position);
         const double last = lastPosition_;
         lastPosition_ = position;
 
-        if (pendingStart_) {
+        if (pendingStart_) {  // Rule 1
             pendingStart_ = false;
-            Decision d;
-            d.action = Action::Blend;
-            d.reason = Reason::TrackStart;
-            d.newFamily = true;
-            d.longBlend = true;
-            d.bar = map_.barAt(position);
-            lastChangeBar_ = d.bar;
-            return note(d);
+            const int bar = map_.barAt(position);
+            const int near = dropWithin(bar, position, kMinBarsBetweenChanges);
+            if (near < 0) {
+                lastChangeBar_ = bar;
+                return note(make(Action::Blend, Reason::TrackStart, bar, true, true));
+            }
+            familyDrop_ = near;  // the drop starts the family instead
         }
+        if (jumped) return {};
 
         // Rule 2: the first unfired drop coming due.
         for (size_t i = 0; i < map_.drops.size(); i++) {
@@ -117,13 +129,15 @@ public:
             const double at = map_.barStart(map_.drops[i].bar);
             if (!(last < at && at <= position + hardCutLead)) continue;
             fired_[i] = true;
-            Decision d;
-            d.action = Action::HardCut;
-            d.reason = (int)i == map_.biggestDrop ? Reason::BiggestDrop : Reason::Drop;
-            d.newFamily = !announce_ && map_.drops[i].bar == map_.introEndBar;
-            d.bar = map_.drops[i].bar;
-            lastChangeBar_ = d.bar;
-            return note(d);
+            const bool biggest = (int)i == map_.biggestDrop;
+            if (biggest && !flashUsed_) {
+                flashUsed_ = true;
+                flashAt_ = at;
+                flashArmed_ = true;
+            }
+            const bool family = (int)i == familyDrop_ || (!announce_ && map_.drops[i].bar == map_.introEndBar);
+            lastChangeBar_ = map_.drops[i].bar;
+            return note(make(Action::HardCut, biggest ? Reason::BiggestDrop : Reason::Drop, map_.drops[i].bar, family));
         }
 
         // The latest boundary crossed since the last call.
@@ -131,22 +145,19 @@ public:
         if (b < 0 || !(map_.barStart(b) > last)) return {};
         if (b - lastChangeBar_ < kMinBarsBetweenChanges) return {};
         for (const Drop &drop : map_.drops)  // Rule 5
-            if (drop.bar >= b && drop.bar - b <= kDropShadowBars) return {};
+            if (drop.bar >= b && drop.bar - b < kDropShadowBars) return {};
 
         using director_detail::mod;
         const int phrase = b - map_.phraseOffset;
         Decision d;
-        d.action = Action::Blend;
-        d.bar = b;
         if (b < map_.introEndBar || b >= map_.outroStartBar) {  // Rule 3
             if (mod(phrase, kIntroOutroBoundaryBars) != 0) return {};
-            d.reason = Reason::IntroOutro;
-            d.longBlend = true;
+            d = make(Action::Blend, Reason::IntroOutro, b, false, true);
         } else {  // Rule 4
             if (mod(phrase, kTextureSnapBars) != 0) return {};
-            if (textureSnapsTo(b)) d.reason = Reason::Texture;
+            if (textureSnapsTo(b)) d = make(Action::Blend, Reason::Texture, b);
             else if (mod(phrase, kCapBoundaryBars) == 0 && b - lastChangeBar_ >= capBars(settings_.pace))
-                d.reason = Reason::Cap;
+                d = make(Action::Blend, Reason::Cap, b);
             else return {};
         }
         lastChangeBar_ = b;
@@ -160,22 +171,26 @@ public:
             const double s = map_.barStart(p.startBar), e = map_.barStart(p.startBar + p.bars);
             if (position >= s && position < e && e > s) v.dim = (float)(kDimMax * (position - s) / (e - s));
         }
-        if (settings_.flashBiggestDrop && settings_.flashAllowed && map_.biggestDrop >= 0 &&
-            map_.biggestDrop < (int)map_.drops.size()) {
-            const double dt = position - map_.barStart(map_.drops[(size_t)map_.biggestDrop].bar);
+        if (flashArmed_ && settings_.flashBiggestDrop && settings_.flashAllowed) {
+            const double dt = position - flashAt_;
             if (dt >= 0 && dt < kFlashSeconds) v.flash = (float)(kFlashPeak * (1 - dt / kFlashSeconds));
         }
         return v;
     }
 
+    // The view calls this when it discards the biggest-drop cut (lock); the
+    // flash stays used for this track.
+    void cancelFlash() { flashArmed_ = false; }
+
     void noteManualChange(double position) { lastChangeBar_ = map_.barAt(position); }
 
-    // Drops before the new position count as fired; later ones are armed again
-    // (a seek backwards replays them).
+    // Drops at or before the new position count as fired; later ones are
+    // armed again (a seek backwards replays their cuts, not the flash).
     void noteSeek(double position) {
-        for (size_t i = 0; i < map_.drops.size(); i++) fired_[i] = map_.barStart(map_.drops[i].bar) < position;
+        markPassedDrops(position);
         lastPosition_ = position;
         lastChangeBar_ = map_.barAt(position);
+        flashArmed_ = false;
     }
 
     void setSettings(DirectorSettings s) { settings_ = s; }
@@ -185,7 +200,7 @@ public:
     Status status(double position) const {
         Status st;
         st.bar = map_.barAt(position);
-        st.phrasePos = st.bar >= 0 ? director_detail::mod(st.bar - map_.phraseOffset, kCapBoundaryBars) : -1;
+        st.phrasePos = st.bar >= 0 ? director_detail::mod(st.bar - map_.phraseOffset, kStatusPhraseBars) : -1;
         st.kick = st.bar >= 0 && st.bar < (int)map_.kick.size() && map_.kick[(size_t)st.bar];
         st.nextDropSeconds = -1;
         for (const Drop &drop : map_.drops) {
@@ -203,6 +218,29 @@ public:
     const TrackMap &map() const { return map_; }
 
 private:
+    static Decision make(Action a, Reason r, int bar, bool newFamily = false, bool longBlend = false) {
+        Decision d;
+        d.action = a;
+        d.reason = r;
+        d.bar = bar;
+        d.newFamily = newFamily;
+        d.longBlend = longBlend;
+        return d;
+    }
+
+    void markPassedDrops(double position) {
+        for (size_t i = 0; i < map_.drops.size(); i++) fired_[i] = map_.barStart(map_.drops[i].bar) <= position;
+    }
+
+    // Index of the first unfired drop ahead of position fewer than `bars`
+    // bars after `bar`; -1 when none.
+    int dropWithin(int bar, double position, int bars) const {
+        for (size_t i = 0; i < map_.drops.size(); i++)
+            if (!fired_[i] && map_.barStart(map_.drops[i].bar) > position && map_.drops[i].bar - bar < bars)
+                return (int)i;
+        return -1;
+    }
+
     // A texture bar whose nearest 8-bar boundary (ties: the later) is b.
     bool textureSnapsTo(int b) const {
         for (int t : map_.textureBars) {
@@ -226,6 +264,10 @@ private:
     int lastChangeBar_;
     std::vector<bool> fired_;
     Reason lastReason_ = Reason::None;
+    int familyDrop_ = -1;      // drop that starts the family when the track start was skipped
+    bool flashUsed_ = false;   // the flash is armed at most once per Director
+    bool flashArmed_ = false;
+    double flashAt_ = 0;       // bar start of the biggest drop, the visible cut time
 };
 
 } // namespace vj

@@ -170,11 +170,20 @@ void minimumGap() {
         CHECK(ev.size() >= 4, "some changes");
         for (size_t i = 1; i < ev.size(); i++)
             CHECK(ev[i].d.bar - ev[i - 1].d.bar >= vj::kMinBarsBetweenChanges, "changes at least 8 bars apart");
+        int lastBlend = -1000;
+        for (const Event &e : ev) {
+            if (e.d.action != vj::Action::Blend) continue;
+            CHECK(e.d.bar - lastBlend >= vj::kMinBarsBetweenChanges, "blended changes at least 8 bars apart");
+            lastBlend = e.d.bar;
+            for (const vj::Drop &drop : dir.map().drops)
+                CHECK(!(drop.bar >= e.d.bar && drop.bar - e.d.bar < vj::kMinBarsBetweenChanges),
+                      "no blended change within 8 bars before a drop");
+        }
         if (pace == vj::Pace::Busier) {
             // Busier would cap at 96 (16 bars after 80) without the drop shadow.
             for (const Event &e : ev)
-                CHECK(e.d.action == vj::Action::HardCut || e.d.bar < 96 || e.d.bar > 99,
-                      "no boundary change at bars 96-99");
+                CHECK(e.d.action == vj::Action::HardCut || e.d.bar <= 92 || e.d.bar > 99,
+                      "no boundary change at bars 93-99");
             vj::TrackMap noDrop = testMap();
             noDrop.drops = {{16, 6.0}};
             noDrop.biggestDrop = 0;
@@ -221,6 +230,8 @@ void introOutro() {
 void visuals() {
     g_context = "visuals";
     vj::Director dir(testMap(), {}, true, 0);
+    CHECK(dir.visualAt(100 * kBar).flash == 0, "no flash before the cut has run");
+    sweep(dir, 0, frameOf(100 * kBar - 0.05));  // the cut runs at barStart(100) - lead
     CHECK(dir.visualAt(95.5 * kBar).dim == 0, "no dim before the pause");
     CHECK(dir.visualAt(96 * kBar).dim < 0.01f, "dim starts at 0");
     CHECK(std::fabs(dir.visualAt(98 * kBar).dim - vj::kDimMax / 2) < 0.01f, "half dim mid-pause");
@@ -241,7 +252,24 @@ void visuals() {
     dir.setSettings(s);
     CHECK(dir.visualAt(100 * kBar).flash == 0, "no flash when the setting is off");
 
+    // Off-grid drop: texture at 40, a 2-bar pause at 44-45, drop at 46.
+    g_context = "off-grid drop";
+    vj::TrackMap og = testMap(false);
+    og.textureBars = {40};
+    og.pauses = {{44, 2}, {96, 4}};
+    og.kick[44] = og.kick[45] = 0;
+    og.drops = {{16, 6.0}, {46, 7.0}, {100, 9.0}};
+    og.biggestDrop = 2;
+    vj::Director ogDir(og, {}, true, 0);
+    std::vector<Event> ogEv = sweep(ogDir, 0, frameOf(50 * kBar));
+    CHECK(firstWith(ogEv, vj::Reason::Texture) == nullptr, "no texture change at 40, 6 bars before the drop");
+    const Event *ogCut = nullptr;
+    for (const Event &e : ogEv)
+        if (e.d.action == vj::Action::HardCut && e.d.bar == 46) ogCut = &e;
+    CHECK(ogCut && ogCut->d.bar == 46 && ogCut->d.action == vj::Action::HardCut, "cut at 46");
+
     // A 1-bar pause does not dim.
+    g_context = "visuals";
     vj::TrackMap m = testMap();
     m.pauses.push_back({60, 1});
     vj::Director one(m, {}, false, 0);
@@ -274,6 +302,72 @@ void seek() {
     std::vector<Event> back = sweep(dir, frameOf(90 * kBar + 0.2) + 1, frameOf(101 * kBar));
     const Event *cut = firstWith(back, vj::Reason::BiggestDrop);
     CHECK(cut && cut->d.action == vj::Action::HardCut, "seeking back before a drop re-arms it");
+}
+
+void flashOnce() {
+    g_context = "flash once";
+    vj::Director dir(testMap(), {}, true, 0);
+    sweep(dir, 0, frameOf(101 * kBar));
+    CHECK(std::fabs(dir.visualAt(100 * kBar).flash - vj::kFlashPeak) < 1e-6f, "flash after the cut");
+    dir.noteSeek(90 * kBar);
+    std::vector<Event> again = sweep(dir, frameOf(90 * kBar), frameOf(101 * kBar));
+    const Event *cut = firstWith(again, vj::Reason::BiggestDrop);
+    CHECK(cut && cut->d.action == vj::Action::HardCut, "the cut fires again after a seek back");
+    CHECK(dir.visualAt(100 * kBar).flash == 0, "but no second flash");
+    CHECK(dir.visualAt(100 * kBar + 0.05).flash == 0, "none in the window either");
+
+    g_context = "cancel flash";
+    vj::Director locked(testMap(), {}, true, 0);
+    sweep(locked, 0, frameOf(100 * kBar - 0.05));
+    locked.cancelFlash();
+    CHECK(locked.visualAt(100 * kBar).flash == 0, "cancelled flash shows nothing");
+
+    g_context = "seek into the flash window";
+    vj::Director into(testMap(), {}, true, 0);
+    sweep(into, 0, frameOf(90 * kBar));
+    into.noteSeek(100 * kBar + 0.05);
+    std::vector<Event> ev = sweep(into, frameOf(100 * kBar + 0.05), frameOf(101 * kBar));
+    CHECK(ev.empty(), "no cut for the drop just passed");
+    CHECK(into.visualAt(100 * kBar + 0.05).flash == 0 && into.visualAt(100 * kBar + 0.1).flash == 0, "no flash");
+}
+
+void frameGap() {
+    g_context = "frame gap";
+    vj::Director dir(testMap(), {}, true, 0);
+    sweep(dir, 0, frameOf(10 * kBar) + 1);
+    const long f = frameOf(120 * kBar);
+    CHECK(dir.update(f * kFrame, kLead).action == vj::Action::None, "jump from bar 10 to 120: no decision");
+    std::vector<Event> ev = sweep(dir, f + 1, endFrame());
+    for (const Event &e : ev) CHECK(e.d.action != vj::Action::HardCut, "no late cut for 16 or 100");
+    CHECK(!ev.empty() && ev[0].d.reason == vj::Reason::Texture && ev[0].d.bar == 128, "texture at 128 resumes");
+
+    g_context = "frame gap backwards";
+    const double p = (frameOf(150 * kBar) - 1) * kFrame;
+    vj::Director back(testMap(), {}, false, 0);
+    sweep(back, 0, 1);
+    back.noteSeek(p);
+    CHECK(back.update(p, kLead).action == vj::Action::None, "at 150");
+    CHECK(back.update(90 * kBar, kLead).action == vj::Action::None, "back to 90: nothing");
+    std::vector<Event> ev2 = sweep(back, frameOf(90 * kBar) + 1, frameOf(101 * kBar));
+    const Event *cut = firstWith(ev2, vj::Reason::BiggestDrop);
+    CHECK(cut != nullptr, "drop at 100 armed again after the backward jump");
+    CHECK(ev2.size() == 1, "and nothing else (96 is in its shadow)");
+}
+
+void shortIntro() {
+    g_context = "short intro";
+    vj::TrackMap m = testMap(false);
+    m.introEndBar = 3;
+    for (int b = 3; b < 16; b++) m.kick[b] = 1;
+    m.drops = {{3, 6.0}, {100, 9.0}};
+    vj::Director dir(m, {}, true, 0);
+    CHECK(dir.update(0, kLead).action == vj::Action::None, "no track start 3 bars before the drop");
+    std::vector<Event> ev = sweep(dir, 1, frameOf(5 * kBar));
+    CHECK(ev.size() == 1 && ev[0].d.action == vj::Action::HardCut && ev[0].d.bar == 3, "the cut at 3");
+    CHECK(!ev.empty() && ev[0].d.newFamily, "the drop starts the family");
+    std::vector<Event> later = sweep(dir, frameOf(5 * kBar), endFrame());
+    const Event *big = firstWith(later, vj::Reason::BiggestDrop);
+    CHECK(big && !big->d.newFamily, "later drops keep the family");
 }
 
 void repeats() {
@@ -347,10 +441,11 @@ void emptyMap() {
 int main() {
     g_context = "constants";
     CHECK(vj::kMinBarsBetweenChanges == 8 && vj::kTextureSnapBars == 8 && vj::kTextureWindowBars == 4, "rules");
-    CHECK(vj::kCapBoundaryBars == 16 && vj::kIntroOutroBoundaryBars == 32 && vj::kDropShadowBars == 4, "boundaries");
+    CHECK(vj::kCapBoundaryBars == 16 && vj::kIntroOutroBoundaryBars == 32 && vj::kDropShadowBars == 8, "boundaries");
     CHECK(vj::kDimMax == 0.45f && vj::kFlashPeak == 0.6f && vj::kFlashSeconds == 0.2, "visuals");
     CHECK(vj::kAnalysisHoldoffSeconds == 5.0 && vj::kMaxAnalysedSeconds == 1200.0, "analysis gates");
     CHECK(vj::kPositionOffsetSeconds == 0.0 && vj::kLongBlendSeconds == 8.0, "timing");
+    CHECK(vj::kMaxFrameGapSeconds == 0.5 && vj::kStatusPhraseBars == 16, "frame gap, status phrase");
 
     trackStart();
     hardCuts();
@@ -360,6 +455,9 @@ int main() {
     introOutro();
     visuals();
     seek();
+    flashOnce();
+    frameGap();
+    shortIntro();
     repeats();
     manualChange();
     status();
