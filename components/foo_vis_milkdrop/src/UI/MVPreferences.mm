@@ -7,6 +7,7 @@
 #include "../fb2k_sdk.h"
 #import "../Integration/MVConfig.h"
 #import "../Integration/MVInputDevices.h"
+#import "MVListenMenu.h"
 #import "../../../../shared/PreferencesCommon.h"
 #include "../Core/TransitionCore.h"
 
@@ -22,6 +23,7 @@ static const double kMVMaxAdvance = 300.0;
 @interface MVPreferences () <NSTextFieldDelegate> {
     NSTextField *_folderField;
     NSPopUpButton *_listenPopup;
+    NSString *_listenUid;
     NSButton *_forgetSlowButton;
     NSTextField *_secondsField;
     NSStepper *_stepper;
@@ -55,7 +57,6 @@ static const double kMVMaxAdvance = 300.0;
     self.view = [[MVPrefsFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 520, 560)];
     [self buildUI];
     [self refresh];
-    [self rebuildListenPopup];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(configChanged:)
                                                  name:MVConfigDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(devicesChanged:)
@@ -213,10 +214,7 @@ static const double kMVMaxAdvance = 300.0;
     [self.view addSubview:note];
 }
 
-- (void)refresh {
-    [self refreshForce:NO];
-    [self rebuildListenPopup];
-}
+- (void)refresh { [self refreshForce:NO]; }
 
 // Text fields being edited are left alone unless force is set (commit paths).
 - (void)refreshForce:(BOOL)force {
@@ -248,6 +246,7 @@ static const double kMVMaxAdvance = 300.0;
     if (force || !_blendField.currentEditor)
         _blendField.stringValue = [NSString stringWithFormat:@"%.1f", b];
     _blendStepper.doubleValue = b;
+    if (![_listenUid isEqualToString:MVIdleInputUID() ?: @""]) [self rebuildListenPopup];
 }
 
 - (void)configChanged:(NSNotification *)n { [self refresh]; }
@@ -261,140 +260,22 @@ static const double kMVMaxAdvance = 300.0;
 
 // Same items as the hover menu, minus the heading (the helper text above is the heading).
 - (void)rebuildListenPopup {
-    NSString *uid = MVIdleInputUID() ?: @"";
-    NSString *name = MVIdleInputName() ?: @"";
-    const std::vector<milk::InputDevice> devices = [MVInputDevices.shared devices];
-    const milk::MicAccess access = [MVInputDevices.shared access];
     NSMenu *menu = _listenPopup.menu;
     menu.autoenablesItems = NO;
     [menu removeAllItems];
-    using K = milk::InputMenuItem::Kind;
     NSMenuItem *selected = nil;
-    for (const milk::InputMenuItem &it : milk::inputMenu(devices, uid.UTF8String ?: "", name.UTF8String ?: "", access)) {
-        if (it.kind == K::Heading) continue;
-        if (it.kind == K::AccessOff) [menu addItem:[NSMenuItem separatorItem]];
-        NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:it.title.c_str()] ?: @""
-                                                    action:nil keyEquivalent:@""];
-        mi.enabled = it.enabled;
-        mi.tag = it.kind == K::Device ? 1 : it.kind == K::AccessOff ? 2 : 0;
-        if (it.kind == K::Device) mi.representedObject = [NSString stringWithUTF8String:it.uid.c_str()];
+    for (NSMenuItem *mi in MVListenMenuItems(NO, nil, nil)) {
+        if (mi.state == NSControlStateValueOn) selected = mi;
+        mi.state = NSControlStateValueOff;   // the popup's own mark shows the selection
         [menu addItem:mi];
-        if (it.checked) selected = mi;
     }
     [_listenPopup selectItem:selected ?: menu.itemArray.firstObject];
+    _listenUid = [MVIdleInputUID() copy] ?: @"";
 }
 
 - (void)listenChanged:(NSPopUpButton *)sender {
-    NSMenuItem *item = sender.selectedItem;
-    if (item.tag == 2) {
-        [MVInputDevices.shared openPrivacySettings];
-        [self rebuildListenPopup];   // back to the current choice
-    } else if (item.tag == 1) {
-        MVSetIdleInput(item.representedObject, item.title);
-        if ([MVInputDevices.shared access] == milk::MicAccess::Unknown)
-            [MVInputDevices.shared requestAccess:^(milk::MicAccess) {}];
-    } else {
-        MVSetIdleInput(@"", @"");
-    }
-}
-
-- (void)commitFolder {
-    NSString *path = [_folderField.stringValue stringByExpandingTildeInPath];
-    if (path.length) MVSetPresetFolder(path);
-    [self refreshForce:YES];
-}
-
-- (void)commitSeconds {
-    double v = _secondsField.doubleValue;
-    v = MIN(MAX(round(v), kMVMinAdvance), kMVMaxAdvance);
-    MVSetAutoAdvanceSeconds(v);
-    [self refreshForce:YES];
-}
-
-- (void)commitRand {
-    MVSetAutoAdvanceRandomSeconds(round(_randField.doubleValue));   // clamped to 0-30 by the setter
-    [self refreshForce:YES];
-}
-
-- (void)randCommitted:(id)sender { [self commitRand]; }
-
-- (void)randStepperChanged:(id)sender {
-    MVSetAutoAdvanceRandomSeconds(_randStepper.doubleValue);
-    [self refreshForce:YES];
-}
-
-- (void)commitBlend {
-    MVSetBlendSeconds(round(_blendField.doubleValue * 10.0) / 10.0);   // clamped to 1-10 by the setter
-    [self refreshForce:YES];
-}
-
-- (void)controlTextDidEndEditing:(NSNotification *)obj {
-    if (obj.object == _folderField) [self commitFolder];
-    else if (obj.object == _secondsField) [self commitSeconds];
-    else if (obj.object == _blendField) [self commitBlend];
-    else if (obj.object == _randField) [self commitRand];
-}
-
-- (void)blendCommitted:(id)sender { [self commitBlend]; }
-
-- (void)blendStepperChanged:(id)sender {
-    MVSetBlendSeconds(_blendStepper.doubleValue);
-    [self refreshForce:YES];
-}
-
-- (void)followChanged:(id)sender {
-    MVSetFollowStructure(_followCheck.state == NSControlStateValueOn);
-    [self refresh];
-}
-
-- (void)paceChanged:(id)sender {
-    MVSetPace(_pacePopup.indexOfSelectedItem);
-}
-
-- (void)flashChanged:(id)sender {
-    MVSetFlashBiggestDrop(_flashCheck.state == NSControlStateValueOn);
-}
-
-- (void)beatChanged:(id)sender {
-    MVSetChangeOnBeat(_beatCheck.state == NSControlStateValueOn);
-}
-
-- (void)forgetSlow:(id)sender {
-    MVForgetSlowPresets();   // posts the change: the views re-apply their exclusions
-    [self refresh];
-}
-
-- (void)folderCommitted:(id)sender { [self commitFolder]; }
-- (void)secondsCommitted:(id)sender { [self commitSeconds]; }
-
-- (void)stepperChanged:(id)sender {
-    MVSetAutoAdvanceSeconds(_stepper.doubleValue);
-    [self refresh];
-}
-
-- (void)shuffleChanged:(id)sender {
-    MVSetShuffle(_shuffleCheck.state == NSControlStateValueOn);
-}
-
-- (void)similarChanged:(id)sender {
-    MVSetSimilarPresets(_similarCheck.state == NSControlStateValueOn);
-    [self refresh];
-}
-
-- (void)similarByChanged:(id)sender {
-    MVSetSimilarBy(_similarByPopup.indexOfSelectedItem == 1 ? MVSimilarBySettings : MVSimilarByFolder);
-}
-
-- (void)chooseFolder:(id)sender {
-    NSOpenPanel *panel = [NSOpenPanel openPanel];
-    panel.canChooseDirectories = YES;
-    panel.canChooseFiles = NO;
-    panel.allowsMultipleSelection = NO;
-    panel.directoryURL = [NSURL fileURLWithPath:MVPresetFolder()];
-    if ([panel runModal] == NSModalResponseOK && panel.URL.path.length) {
-        MVSetPresetFolder(panel.URL.path);
-        [self refresh];
-    }
+    MVApplyListenChoice(sender.selectedItem);
+    [self rebuildListenPopup];   // back to the current choice (and the access item's case)
 }
 
 @end

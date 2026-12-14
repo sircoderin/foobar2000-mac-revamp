@@ -24,6 +24,7 @@
 #import "../Integration/MVInputCapture.h"
 #import "../Integration/MVInputDevices.h"
 #import "../Integration/MVTrackAnalyzer.h"
+#import "MVListenMenu.h"
 #import "../Integration/MVStructureFollower.h"
 #import <QuartzCore/QuartzCore.h>
 #import <OpenGL/OpenGL.h>
@@ -660,9 +661,11 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     BOOL showOpen = _onOpenInWindow && _hovering;
     _openButton.hidden = !showOpen;
     // The listen button sits left of Open in Window, or takes its place when that is absent.
-    _listenBesideOpen.active = NO;
-    _listenAtEdge.active = NO;
-    (showOpen ? _listenBesideOpen : _listenAtEdge).active = YES;
+    if (_listenBesideOpen.active != showOpen) {
+        _listenBesideOpen.active = NO;
+        _listenAtEdge.active = NO;
+        (showOpen ? _listenBesideOpen : _listenAtEdge).active = YES;
+    }
     if (_hovering && _listenButton.hidden) [self mv_refreshListenTitle];
     _listenButton.hidden = !_hovering;
 }
@@ -690,44 +693,15 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 // Rebuilt each time the menu opens: access can change in System Settings without a notice.
 - (void)menuNeedsUpdate:(NSMenu *)menu {
     if (menu != _listenButton.menu) return;
-    NSString *uid = MVIdleInputUID() ?: @"";
-    NSString *name = MVIdleInputName() ?: @"";
-    const std::vector<milk::InputDevice> devices = [MVInputDevices.shared devices];
-    const milk::MicAccess access = [MVInputDevices.shared access];
-    const std::string t = milk::listenButtonTitle(devices, uid.UTF8String ?: "", name.UTF8String ?: "", access);
+    NSString *title = [_listenButton itemAtIndex:0].title;
     [menu removeAllItems];
     menu.autoenablesItems = NO;
-    NSMenuItem *titleItem = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:t.c_str()] ?: @""
-                                                       action:nil keyEquivalent:@""];
-    [menu addItem:titleItem];   // a pull-down's first item is its title
-    using K = milk::InputMenuItem::Kind;
-    for (const milk::InputMenuItem &it : milk::inputMenu(devices, uid.UTF8String ?: "", name.UTF8String ?: "", access)) {
-        if (it.kind == K::AccessOff) [menu addItem:[NSMenuItem separatorItem]];
-        NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:it.title.c_str()] ?: @""
-                                                    action:nil keyEquivalent:@""];
-        mi.enabled = it.enabled;
-        mi.state = it.checked ? NSControlStateValueOn : NSControlStateValueOff;
-        if (it.enabled && it.kind != K::Heading) {
-            mi.target = self;
-            mi.action = @selector(mv_listenChosen:);
-            if (it.kind == K::Device) mi.representedObject = [NSString stringWithUTF8String:it.uid.c_str()];
-            mi.tag = it.kind == K::Device ? 1 : it.kind == K::AccessOff ? 2 : 0;
-        }
-        [menu addItem:mi];
-    }
+    [menu addItem:[[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""]];   // a pull-down's first item is its title
+    for (NSMenuItem *mi in MVListenMenuItems(YES, self, @selector(mv_listenChosen:))) [menu addItem:mi];
 }
 
 - (void)mv_listenChosen:(NSMenuItem *)item {
-    if (item.tag == 2) {
-        [MVInputDevices.shared openPrivacySettings];
-    } else if (item.tag == 1) {
-        NSString *uid = item.representedObject;
-        MVSetIdleInput(uid, item.title);
-        if ([MVInputDevices.shared access] == milk::MicAccess::Unknown)
-            [MVInputDevices.shared requestAccess:^(milk::MicAccess) {}];
-    } else {
-        MVSetIdleInput(@"", @"");
-    }
+    MVApplyListenChoice(item);
 }
 
 - (void)updateTrackingAreas {
