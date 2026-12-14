@@ -19,6 +19,7 @@ namespace milk {
 
 constexpr double kInputSoundFloorDb = -60;     // peak dBFS of a buffer below which it is silence
 constexpr double kInputQuietGraceSeconds = 1.0; // input counts as playing this long after the last sound
+constexpr double kInputOpenDelaySeconds = 1.0;  // foobar2000 must have been not playing this long before the device opens
 
 // Peak of |x| over all samples (interleaved channels together) in dBFS.
 // -200 for empty, null or all-zero input; NaN samples are ignored.
@@ -58,6 +59,7 @@ struct SourceInputs {
     bool inputOpen;
     bool inputSounding;
     double inputSinceStopped;
+    bool inputHasSounded;   // the open input has had sound since it opened
 };
 
 struct Activity {
@@ -66,19 +68,22 @@ struct Activity {
     double secondsSinceStopped;
 };
 
-// Which source drives the view. foobar2000 playback always wins; with the
-// input closed this is exactly the playback state.
+// Which source drives the view. foobar2000 playback always wins; the input
+// takes over only once it has made sound, so an open but silent device leaves
+// exactly the playback state (1.1.1 behaviour).
 inline Activity activity(const SourceInputs &in) {
     if (in.playbackPlaying) return {AudioSource::Playback, true, 0};
-    if (in.inputOpen)
+    if (in.inputOpen && (in.inputSounding || in.inputHasSounded))
         return {AudioSource::Input, in.inputSounding,
                 in.inputSounding ? 0 : std::min(in.playbackSinceStopped, in.inputSinceStopped)};
     return {AudioSource::Playback, false, in.playbackSinceStopped};
 }
 
-inline bool shouldOpenInput(bool deviceChosen, bool deviceAvailable, bool accessDenied, bool viewCanDraw,
-                            bool playbackPlaying) {
-    return deviceChosen && deviceAvailable && !accessDenied && viewCanDraw && !playbackPlaying;
+// Whether the view wants the chosen device open. Availability and microphone
+// access are MVInputCapture's business (it checks both, logs once and retries).
+// The delay keeps a track change (stop, then start) from opening the device.
+inline bool shouldWantInput(bool deviceChosen, bool viewCanDraw, bool playbackPlaying, double playbackSinceStopped) {
+    return deviceChosen && viewCanDraw && !playbackPlaying && playbackSinceStopped >= kInputOpenDelaySeconds;
 }
 
 struct InputDevice {

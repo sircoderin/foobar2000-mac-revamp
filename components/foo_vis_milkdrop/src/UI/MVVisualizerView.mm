@@ -311,6 +311,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 
     // Idle input device (main thread; layer draws included)
     NSString *_wantedInputUID;     // non-nil: this view asked MVInputCapture for this device (its wish)
+    BOOL _inputDelayScheduled;     // a re-evaluation is queued for when the open delay has passed
     BOOL _sourceIsInput;           // the input device drives the view (last evaluation of the gate)
     double _lastLoadMs;            // the last preset load time handed to the follower (-1 before any)
     NSArray<id> *_inputObservers;
@@ -986,11 +987,12 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         std::lock_guard<std::mutex> g(_inputsLock);
         v = _inputs;
     }
-    milk::SourceInputs s{(bool)_feed.playing, _feed.secondsSinceStopped, v.inputOpenForView, false, 1e9};
+    milk::SourceInputs s{(bool)_feed.playing, _feed.secondsSinceStopped, v.inputOpenForView, false, 1e9, false};
     if (v.inputOpenForView) {   // the capture is read only while this view has it open (any-thread reads)
         MVInputCapture *capture = [MVInputCapture shared];
         s.inputSounding = capture.sounding;
         s.inputSinceStopped = capture.secondsSinceStopped;
+        s.inputHasSounded = s.inputSinceStopped < 1e8;   // 1e9 means nothing sounded since the device opened
     }
     const milk::Activity a = milk::activity(s);
     if (source) *source = a.source;
@@ -1015,9 +1017,11 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 }
 
 // Main thread. Asks MVInputCapture for the chosen device while this view could draw (active
-// renderer, visible window) and foobar2000 is not playing; otherwise withdraws this view's own
-// wish. A view never clears a wish it did not make. With the setting at Nothing and no earlier
-// wish, neither MVInputCapture nor MVInputDevices is touched.
+// renderer, visible window) and foobar2000 has not been playing for kInputOpenDelaySeconds (a track
+// change stops then starts; it must not open the device); otherwise withdraws this view's own wish.
+// Availability and microphone access are MVInputCapture's to check (it logs once and retries).
+// A view never clears a wish it did not make. With the setting at Nothing and no earlier wish,
+// neither MVInputCapture nor MVInputDevices is touched.
 - (void)mv_updateInputWish:(const ViewInputs &)v {
     NSString *uid = (_shutDown || g_mvShutDown.load()) ? @"" : MVIdleInputUID();
     NSString *wanted = nil;
@@ -1026,18 +1030,31 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
                                  v.isActiveRenderer, true, 0};
         const bool canDraw = milk::renderState(probe) != milk::RenderState::Off && _isActiveRenderer;
         const bool playing = _feed.playing;
-        bool available = false, denied = false;
-        if (canDraw && !playing) {   // device and permission state matter only then
-            MVInputDevices *devices = [MVInputDevices shared];
-            available = [devices isAvailable:uid];
-            denied = [devices access] == milk::MicAccess::Denied;
+        const double since = _feed.secondsSinceStopped;
+        if (milk::shouldWantInput(true, canDraw, playing, since)) {
+            wanted = uid;
+        } else if (canDraw && !playing) {
+            [self mv_scheduleInputDelayCheck:milk::kInputOpenDelaySeconds - since];
         }
-        if (milk::shouldOpenInput(true, available, denied, canDraw, playing)) wanted = uid;
     }
     if (wanted == _wantedInputUID || [wanted isEqualToString:_wantedInputUID]) return;
     _wantedInputUID = [wanted copy];
     if (wanted) MVInstallInputCaptureHandler();
     [[MVInputCapture shared] setWantedUID:wanted name:wanted ? MVIdleInputName() : nil];
+}
+
+// Main thread. Re-runs the state evaluation once the open delay has passed; one pending check at a time.
+- (void)mv_scheduleInputDelayCheck:(double)seconds {
+    if (_inputDelayScheduled) return;
+    _inputDelayScheduled = YES;
+    __weak MVVisualizerView *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((std::max(seconds, 0.0) + 0.02) * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        MVVisualizerView *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        strongSelf->_inputDelayScheduled = NO;
+        [strongSelf mv_updateRenderState];
+    });
 }
 
 // Main thread. Withdraws this view's wish (teardown); no-op when it made none.

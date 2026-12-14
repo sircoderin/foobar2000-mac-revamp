@@ -51,41 +51,52 @@ int main() {
 
     g_context = "activity";
     {
-        SourceInputs in{true, 0, true, true, 0};
+        SourceInputs in{true, 0, true, true, 0, true};
         Activity a = activity(in);
         CHECK(a.source == AudioSource::Playback && a.playing && a.secondsSinceStopped == 0,
               "playback wins over a sounding input");
 
-        in = {false, 7, true, true, 0};
+        in = {false, 7, true, true, 0, true};
         a = activity(in);
         CHECK(a.source == AudioSource::Input && a.playing && a.secondsSinceStopped == 0, "input sounding");
 
-        in = {false, 7, true, false, 2};
+        in = {false, 7, true, false, 2, true};
         a = activity(in);
-        CHECK(a.source == AudioSource::Input && !a.playing && a.secondsSinceStopped == 2, "silent input, input is newer");
-        in = {false, 1.5, true, false, 9};
+        CHECK(a.source == AudioSource::Input && !a.playing && a.secondsSinceStopped == 2,
+              "silent input that sounded earlier, input is newer");
+        in = {false, 1.5, true, false, 9, true};
         a = activity(in);
         CHECK(a.source == AudioSource::Input && !a.playing && a.secondsSinceStopped == 1.5,
-              "silent input, playback stopped more recently");
+              "silent input that sounded earlier, playback stopped more recently");
 
-        in = {false, 4, false, true, 0};
+        in = {false, 3, true, false, 1e9, false};
+        a = activity(in);
+        CHECK(a.source == AudioSource::Playback && !a.playing && a.secondsSinceStopped == 3,
+              "open input that never sounded leaves playback values");
+        in = {false, 1e9, true, false, 1e9, false};
+        a = activity(in);
+        CHECK(a.source == AudioSource::Playback && !a.playing && a.secondsSinceStopped == 1e9,
+              "open input that never sounded, nothing ever played");
+
+        in = {false, 4, false, true, 0, false};
         a = activity(in);
         CHECK(a.source == AudioSource::Playback && !a.playing && a.secondsSinceStopped == 4,
               "closed input leaves playback values");
-        in = {false, 1e9, false, false, 0};
+        in = {false, 1e9, false, false, 0, false};
         a = activity(in);
         CHECK(a.source == AudioSource::Playback && !a.playing && a.secondsSinceStopped == 1e9,
               "closed input, nothing ever played");
     }
 
-    g_context = "shouldOpenInput";
+    g_context = "shouldWantInput";
     {
-        CHECK(shouldOpenInput(true, true, false, true, false), "all conditions met");
-        CHECK(!shouldOpenInput(false, true, false, true, false), "no device chosen");
-        CHECK(!shouldOpenInput(true, false, false, true, false), "device unavailable");
-        CHECK(!shouldOpenInput(true, true, true, true, false), "access denied");
-        CHECK(!shouldOpenInput(true, true, false, false, false), "view cannot draw");
-        CHECK(!shouldOpenInput(true, true, false, true, true), "foobar2000 is playing");
+        CHECK(shouldWantInput(true, true, false, 1.0), "all conditions met, exactly at the delay");
+        CHECK(shouldWantInput(true, true, false, 1e9), "nothing ever played");
+        CHECK(!shouldWantInput(true, true, false, 0.99), "inside the delay");
+        CHECK(!shouldWantInput(false, true, false, 5), "no device chosen");
+        CHECK(!shouldWantInput(true, false, false, 5), "view cannot draw");
+        CHECK(!shouldWantInput(true, true, true, 5), "foobar2000 is playing");
+        CHECK(!shouldWantInput(true, true, true, 0), "foobar2000 is playing, just now");
     }
 
     g_context = "inputMenu";

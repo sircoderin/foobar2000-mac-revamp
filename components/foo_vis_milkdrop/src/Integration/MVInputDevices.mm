@@ -94,6 +94,8 @@ void postDevicesChanged() {
 @implementation MVInputDevices {
     std::vector<milk::InputDevice> _devices;
     AudioObjectPropertyListenerBlock _listener;
+    id _activeObserver;           // app activation: System Settings changes of microphone access are not announced
+    milk::MicAccess _lastAccess;  // the access state last seen (created, requested or re-read on activation)
     BOOL _shutDown;
 }
 
@@ -111,7 +113,13 @@ void postDevicesChanged() {
             return self;
         }
         _devices = readDevices();
+        _lastAccess = currentAccess();
         __weak MVInputDevices *weakSelf = self;
+        _activeObserver = [[NSNotificationCenter defaultCenter]
+            addObserverForName:NSApplicationDidBecomeActiveNotification
+                        object:nil
+                         queue:[NSOperationQueue mainQueue]
+                    usingBlock:^(NSNotification *) { [weakSelf refreshAccess]; }];
         _listener = ^(UInt32, const AudioObjectPropertyAddress *) { [weakSelf refreshDevices]; };
         if (AudioObjectAddPropertyListenerBlock(kAudioObjectSystemObject, &kDevicesAddress, dispatch_get_main_queue(),
                                                 _listener) != noErr)
@@ -125,6 +133,15 @@ void postDevicesChanged() {
     std::vector<milk::InputDevice> fresh = readDevices();
     if (sameDevices(fresh, _devices)) return;
     _devices = std::move(fresh);
+    postDevicesChanged();
+}
+
+// Coming back from System Settings: post when the access state changed while the app was in the background.
+- (void)refreshAccess {
+    if (_shutDown || g_mvShutDown.load()) return;
+    const milk::MicAccess now = currentAccess();
+    if (now == _lastAccess) return;
+    _lastAccess = now;
     postDevicesChanged();
 }
 
@@ -151,6 +168,7 @@ void postDevicesChanged() {
     [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL) {
         dispatch_async(dispatch_get_main_queue(), ^{
             const milk::MicAccess after = (self->_shutDown || g_mvShutDown.load()) ? before : currentAccess();
+            if (!self->_shutDown) self->_lastAccess = after;
             if (after != before) postDevicesChanged();
             done(after);
         });
@@ -165,6 +183,10 @@ void postDevicesChanged() {
 - (void)shutdown {
     if (_shutDown) return;
     _shutDown = YES;
+    if (_activeObserver) {
+        [[NSNotificationCenter defaultCenter] removeObserver:_activeObserver];
+        _activeObserver = nil;
+    }
     if (_listener) {
         AudioObjectRemovePropertyListenerBlock(kAudioObjectSystemObject, &kDevicesAddress, dispatch_get_main_queue(),
                                                _listener);
