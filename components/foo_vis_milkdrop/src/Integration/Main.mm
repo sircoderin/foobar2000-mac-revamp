@@ -4,6 +4,7 @@
 #import "../UI/MVVisualizerView.h"
 #import "../UI/MVPanelController.h"
 #import "../UI/MVWindowController.h"
+#import "MVInputCapture.h"
 #import "MVInputDevices.h"
 
 #include <projectM-4/core.h>
@@ -72,6 +73,7 @@ namespace {
         void on_quit() override {
             [[MVWindowController shared] shutdown];
             MVVisualizerShutdownAll();
+            [[MVInputCapture shared] shutdown];
             [[MVInputDevices shared] shutdown];
         }
     };
