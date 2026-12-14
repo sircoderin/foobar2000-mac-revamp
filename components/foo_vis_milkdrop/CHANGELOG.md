@@ -1,5 +1,15 @@
 # MilkDrop Visualizer Changelog
 
+## [1.2.0] - 2026-12-14
+
+- **Input device**: While foobar2000 is paused or stopped, the visualizer can listen to an input device such as BlackHole 2ch, so Spotify, SoundCloud or any other app drives it, with presets on the timer and beat settings; foobar2000 playback always wins and keeps following the structure.
+- **Listen button**: "Listen:" at the bottom right of the visualizer (shown on hover) chooses the device or Nothing; the same choice sits at the top of Preferences.
+- **Debug overlay**: D shows "Timer: input device" and the source while the input drives.
+
+#### Technical
+- **Capture**: A Core Audio HAL input unit on the chosen device (by its unique ID), opened only while foobar2000 isn't playing and the visualizer is on screen; the I/O callback never allocates or blocks (`try_lock`); a device that dies is reopened once its ID resolves to a live device again (2 s retry).
+- **Gate**: `InputSourceCore.h` decides the source, the render state (sound above -60 dBFS, 1 s grace, then the usual settle) and when to open the device.
+
 ## [1.1.1] - 2026-12-14
 
 - **Drops**: Land as a short punch (quick zoom, blur and brightness settle) on the kick instead of a hard cut; the old preset is shown right up to the kick.

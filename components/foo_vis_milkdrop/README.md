@@ -52,13 +52,26 @@ The timer (auto-advance, random extra, shuffle, similar presets, beat changes) s
 
 Presets that stay too slow to draw (over 12 ms a frame for 2 s) are skipped from then on and remembered; "Forget slow presets (N)" in Preferences brings them back. Press D in the visualizer to show the debug overlay: the bar, its place in the 16-bar phrase, kick on or off, the next drop, the reason for the last change, the pace and the last preset load time, or why the timer is running.
 
+## Listening to other apps
+
+While foobar2000 is paused or stopped, the visualizer can listen to an input device instead, so music from Spotify, a browser (SoundCloud, YouTube) or any other app drives it. foobar2000 playback always wins: as soon as it plays, the visualizer goes back to it and follows the structure again.
+
+Other apps reach the visualizer through [BlackHole](https://github.com/ExistentialAudio/BlackHole), a free virtual audio device:
+
+1. Install BlackHole 2ch.
+2. In Audio MIDI Setup, click **+** and create a Multi-Output Device with your speakers and BlackHole 2ch (speakers first, Drift Correction on BlackHole).
+3. Set the Mac's sound output to that Multi-Output Device (System Settings ▸ Sound). The volume keys don't work on it; use the app's own volume control.
+4. Hover over the visualizer and choose **BlackHole 2ch** from the **Listen:** button at the bottom right, or in Preferences under "When foobar2000 isn't playing, listen to:".
+
+The first time, macOS asks once to allow microphone access for foobar2000; macOS shows its microphone indicator while the visualizer is listening, which is only while foobar2000 isn't playing. Other apps' audio comes without a file to read ahead, so presets change on the timer and beat settings, the way they do for internet radio; D shows "Timer: input device" and the source. The visualizer freezes as usual when the input has been silent for a few seconds. If the device disappears (unplugged or uninstalled), the menu marks it unavailable and it is used again when it returns.
+
 ## Where it shows
 
 - **Panel**: the "MilkDrop Visualizer" layout element.
 - **Library Shell**: ⌥⌘V opens the Visualizer page.
 - **Window**: ⇧⌥⌘V in Library Shell or View → "Visualizer Window" opens a standalone window. It can go full screen (Esc leaves full screen, ⌘W closes) and reopens where it was last placed.
 
-Only one copy renders at a time: the window while it is open, otherwise the most recently shown panel or page. The others show a message with a button to bring rendering there. Panels show "Open in Window" at the bottom right while the pointer is over them.
+Only one copy renders at a time: the window while it is open, otherwise the most recently shown panel or page. The others show a message with a button to bring rendering there. Panels show "Open in Window" at the bottom right while the pointer is over them, next to the "Listen:" button.
 
 ## Keys
 

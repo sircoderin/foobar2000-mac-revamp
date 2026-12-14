@@ -4,6 +4,7 @@ All five components are released from this repo. Each has its own detailed `CHAN
 
 ## 2026-12-14
 
+- **MilkDrop Visualizer** 1.2.0: while foobar2000 is paused or stopped, the visualizer can listen to an input device such as BlackHole, so Spotify or SoundCloud drive it on the timer; chosen from a "Listen:" button on the visualizer or in Preferences.
 - **MilkDrop Visualizer** 1.1.1: drops land as a short punch on the kick and follow kick sections (teases do not trigger), texture changes also when the mix opens up, slow presets are skipped (Forget slow presets in Preferences), M marks drops.
 
 ## 2026-12-13
