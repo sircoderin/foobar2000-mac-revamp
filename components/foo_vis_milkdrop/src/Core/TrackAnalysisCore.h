@@ -68,8 +68,11 @@ constexpr double kFitPeriodMinRatio = 0.5, kFitPeriodMaxRatio = 2.0;  // fitted 
 
 // Structure.
 constexpr int kSteadyRunBars = 4;          // intro ends at the first run of this many kick bars, outro starts after the last
-constexpr int kDropMinPauseBars = 2;       // a drop is the kick returning after at least this many bars without it
-constexpr int kDropMinRunBars = 4;         // ... and staying for at least this many kick bars (the drop bar counts); not for the intro end
+constexpr int kDropMinPauseBars = 2;       // a section starting before this bar has no drop (the track opens with the kick)
+constexpr int kDropMinRunBars = 4;         // a section's drop is the start of its first run of this many kick bars
+constexpr int kSectionMaxGapBars = 1;      // a section: kick bars with no gap longer than this
+constexpr int kSectionMinBars = 16;        // a drop needs a section at least this long ...
+constexpr int kSectionMinBarsAtOutro = 8;  // ... or this long when it reaches the outro start or the last bar
 constexpr int kDropMinSpacingBars = 16;    // a drop closer than this to the last kept one is discarded ...
 constexpr double kDropReplaceDb = 3;       // ... unless at least this much stronger, when it replaces that one
 constexpr int kDropStrengthBars = 2;       // strength: full-band dB, this many bars after vs before
@@ -489,16 +492,16 @@ inline int biggestDrop(const std::vector<Drop> &drops, const std::vector<int> &p
 
 // Keeps drops at least kDropMinSpacingBars apart. In bar order, a drop closer
 // than that to the last kept one is discarded, unless it is kDropReplaceDb
-// or more stronger, when it replaces that one. A drop at introEndBar (the
-// director's family jump) is never replaced or discarded. pauseBefore stays
-// parallel.
-inline void spaceDrops(std::vector<Drop> *drops, std::vector<int> *pauseBefore, int introEndBar) {
+// or more stronger, when it replaces that one. The intro-end drop (the first
+// qualifying section's, at bar introDropBar; -1 for none) is never replaced
+// or discarded. pauseBefore stays parallel.
+inline void spaceDrops(std::vector<Drop> *drops, std::vector<int> *pauseBefore, int introDropBar) {
     std::vector<Drop> keptDrops;
     std::vector<int> keptPauses;
     for (size_t i = 0; i < drops->size(); i++) {
         const Drop &d = (*drops)[i];
         if (!keptDrops.empty() && d.bar - keptDrops.back().bar < kDropMinSpacingBars) {
-            if (keptDrops.back().bar != introEndBar && d.bar != introEndBar && d.strength - keptDrops.back().strength >= kDropReplaceDb) {
+            if (keptDrops.back().bar != introDropBar && d.bar != introDropBar && d.strength - keptDrops.back().strength >= kDropReplaceDb) {
                 keptDrops.back() = d;
                 keptPauses.back() = (*pauseBefore)[i];
             }
@@ -599,7 +602,7 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
     }
 
     // Pauses and drops.
-    std::vector<int> pauseBefore;  // pause length before each drop
+    std::vector<int> pauseBefore;  // no-kick bars before each drop's section
     // A silent intro must not give its drop a jump from the dB floor: the
     // level before a drop is at least the kDropFloorPercentile level of the
     // non-silent bars without kick (over all bars it would be a kick level
@@ -618,18 +621,49 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
         map.drops.push_back({bar, toDb(after / std::max(1, na)) - beforeDb});
         pauseBefore.push_back(pause);
     };
-    if (map.introEndBar >= kDropMinPauseBars) addDrop(map.introEndBar, map.introEndBar);
     for (int b = map.introEndBar; b < map.outroStartBar;) {
         if (map.kick[b]) { b++; continue; }
         int e = b;
         while (e < map.outroStartBar && !map.kick[e]) e++;
         map.pauses.push_back({b, e - b});
-        int run = 0;   // kick bars from the return on
-        while (e + run < n && map.kick[e + run]) run++;
-        if (e - b >= kDropMinPauseBars && run >= kDropMinRunBars) addDrop(e, e - b);
         b = e;
     }
-    spaceDrops(&map.drops, &pauseBefore, map.introEndBar);
+    // Drop candidates by kick section: a section is a maximal stretch of kick
+    // bars with no gap over kSectionMaxGapBars; it qualifies at
+    // kSectionMinBars, or kSectionMinBarsAtOutro when it reaches the outro
+    // start or the last bar. Its drop is the start of its first kick run of
+    // kDropMinRunBars. A section that starts within kDropMinPauseBars of the
+    // track start has no drop (the track opens with the kick). The first
+    // qualifying section's drop is the intro-end drop: never replaced.
+    int firstDrop = -1;
+    bool firstSection = true;
+    for (int s = 0, prevEnd = 0; s < n;) {
+        if (!map.kick[s]) { s++; continue; }
+        int e = s + 1;  // one past the section's last kick bar
+        for (int b = e; b < n && b - e <= kSectionMaxGapBars; b++)
+            if (map.kick[b]) e = b + 1;
+        const int length = e - s;
+        const bool qualifies = length >= kSectionMinBars ||
+            (length >= kSectionMinBarsAtOutro && (e >= map.outroStartBar || e >= n));
+        int drop = -1;
+        for (int b = s; qualifies && drop < 0 && b < e;) {
+            if (!map.kick[b]) { b++; continue; }
+            int r = b;
+            while (r < e && map.kick[r]) r++;
+            if (r - b >= kDropMinRunBars) drop = b;
+            b = r;
+        }
+        if (drop >= 0) {
+            if (s >= kDropMinPauseBars) {
+                if (firstSection) firstDrop = drop;
+                addDrop(drop, s - prevEnd);
+            }
+            firstSection = false;
+        }
+        prevEnd = e;
+        s = e;
+    }
+    spaceDrops(&map.drops, &pauseBefore, firstDrop);
     map.biggestDrop = biggestDrop(map.drops, pauseBefore);
 
     // Texture changes: peaks of a Gaussian-tapered novelty curve over the

@@ -51,6 +51,26 @@ void scaleBars(std::vector<float> &audio, double sr, const std::vector<double> &
     for (size_t i = first; i < last && i < audio.size(); i++) audio[i] *= gain;
 }
 
+// Kick-off runs for a per-bar pattern: 'x' kick, anything else no kick.
+std::vector<std::pair<int, int>> kickOffFrom(const std::string &pattern) {
+    std::vector<std::pair<int, int>> off;
+    for (int b = 0; b < (int)pattern.size();) {
+        if (pattern[(size_t)b] == 'x') { b++; continue; }
+        int e = b;
+        while (e < (int)pattern.size() && pattern[(size_t)e] != 'x') e++;
+        off.push_back({b, e - b});
+        b = e;
+    }
+    return off;
+}
+
+vj::TrackMap analyzePattern(const std::string &pattern) {
+    SynthSpec spec;
+    spec.bars = (int)pattern.size();
+    spec.kickOff = kickOffFrom(pattern);
+    return analyze(synthesize(spec, nullptr), spec.sampleRate);
+}
+
 void structure() {
     g_context = "structure 175 BPM";
     SynthSpec spec;
@@ -184,12 +204,59 @@ void teknoDrops() {
     vj::TrackMap map = analyze(audio, spec.sampleRate);
     printf("  tekno: intro %d, outro %d, drops {%s}\n", map.introEndBar, map.outroStartBar,
            join(dropBars(map)).c_str());
-    CHECK(dropBars(map) == std::vector<int>({8, 32, 64, 96, 128}), "drops at the intro end and after each 4-bar pause");
+    CHECK(dropBars(map) == std::vector<int>({8, 32, 64, 96, 128}), "one drop per section start");
+    for (const vj::Drop &d : map.drops) CHECK(d.bar == 8 || d.bar % 32 == 0, "none after a 1-bar gap");
     CHECK(hasPause(map, 28, 4) && hasPause(map, 39, 1), "4-bar and 1-bar pauses reported");
 }
 
 // Spacing: two qualifying drops 10 bars apart keep the first unless the
 // second is kDropReplaceDb stronger.
+// Constellar's tease: kick runs of 2-5 bars between 2-4-bar gaps for 64
+// bars, then a gap, a lone kick, a 1-bar gap and a 32-bar run. Only the
+// 32-bar run is a drop.
+void teaseThenDrop() {
+    g_context = "tease, then the drop";
+    std::string p(8, '.');
+    const int runs[] = {2, 5, 3, 4, 2, 5, 3, 4, 2, 5, 3, 2};
+    const int gaps[] = {3, 2, 4, 2, 3, 4, 2, 3, 4, 2, 3, 2};
+    for (int i = 0; p.size() < 72; i++) {
+        p += std::string((size_t)runs[i % 12], 'x');
+        p += std::string((size_t)gaps[i % 12], '.');
+    }
+    p.resize(72, '.');
+    p += "..x.";
+    const int dropBar = (int)p.size();
+    p += std::string(32, 'x') + std::string(8, '.');
+    vj::TrackMap map = analyzePattern(p);
+    printf("  tease: intro %d, outro %d, drops {%s}, run from %d\n", map.introEndBar, map.outroStartBar,
+           join(dropBars(map)).c_str(), dropBar);
+    CHECK(dropBars(map) == std::vector<int>({dropBar}), "one drop, at the start of the 32-bar run");
+    CHECK(map.biggestDrop == 0, "it is the biggest drop");
+}
+
+// A 5-bar return followed by an 8-bar gap inside a steady track is no drop;
+// the return after the 8-bar gap is.
+void shortReturn() {
+    g_context = "short return";
+    std::string p = std::string(16, '.') + std::string(44, 'x') + ".." + std::string(5, 'x') + std::string(8, '.') +
+                    std::string(45, 'x') + std::string(8, '.');
+    vj::TrackMap map = analyzePattern(p);
+    printf("  short return: drops {%s}\n", join(dropBars(map)).c_str());
+    CHECK(dropBars(map) == std::vector<int>({16, 75}), "no drop at the 5-bar return (bar 62)");
+}
+
+// A 10-bar section mid-track is too short; a 10-bar section that runs into
+// the outro is a drop.
+void shortSections() {
+    g_context = "short sections";
+    std::string p = std::string(16, '.') + std::string(44, 'x') + "...." + std::string(10, 'x') + "...." +
+                    std::string(32, 'x') + ".." + std::string(10, 'x') + std::string(6, '.');
+    vj::TrackMap map = analyzePattern(p);
+    printf("  short sections: outro %d, drops {%s}\n", map.outroStartBar, join(dropBars(map)).c_str());
+    CHECK_EQ(map.outroStartBar, 122, "outro after the last section");
+    CHECK(dropBars(map) == std::vector<int>({16, 78, 112}), "none at the mid-track 10 bars (64), one at the outro's (112)");
+}
+
 void dropSpacing() {
     g_context = "drop spacing";
     using vj::analysis_detail::spaceDrops;
@@ -221,20 +288,23 @@ void dropSpacing() {
     spaceDrops(&drops, &pauses, 16);
     CHECK(drops.size() == 1 && drops[0].bar == 22, "no intro-end drop: the rule as usual");
 
-    // End to end: 2-bar pauses at 40-41 and 50-51 (drops at 42 and 52).
-    for (float gain : {1.0f, 2.0f}) {
+    // End to end: a section 42-57 whose first 4-bar run starts at 50 (drop
+    // 50, measured against a kick bar and a gap bar, so weak), then a 2-bar gap
+    // and a section from 60 (drop 60, 10 bars later, measured against the gap).
+    for (float gain : {1.0f, 16.0f}) {
         SynthSpec spec;
         spec.bars = 96;
-        spec.kickOff = {{0, 16}, {40, 2}, {50, 2}};
+        spec.kickOff = kickOffFrom(std::string(16, '.') + std::string(24, 'x') + "..x.xxx.x." + std::string(8, 'x') +
+                                   ".." + std::string(36, 'x'));
         std::vector<double> downbeats;
         std::vector<float> audio = synthesize(spec, &downbeats);
-        scaleBars(audio, spec.sampleRate, downbeats, 52, 56, gain);
+        scaleBars(audio, spec.sampleRate, downbeats, 50, 54, gain);
         vj::TrackMap map = analyze(audio, spec.sampleRate);
-        printf("  spacing (gain %.0f): drops", gain);
+        printf("  spacing (gain %.0f on bar 50): drops", gain);
         for (const vj::Drop &d : map.drops) printf(" %d (%.1f dB)", d.bar, d.strength);
         printf("\n");
-        if (gain == 1.0f) CHECK(dropBars(map) == std::vector<int>({16, 42}), "equal drops: the first is kept");
-        else CHECK(dropBars(map) == std::vector<int>({16, 52}), "6 dB stronger: the second replaces the first");
+        if (gain == 1.0f) CHECK(dropBars(map) == std::vector<int>({16, 60}), "3+ dB stronger 10 bars later: it replaces the first");
+        else CHECK(dropBars(map) == std::vector<int>({16, 50}), "first played 24 dB louder: it stays");
     }
 }
 
@@ -443,6 +513,7 @@ int main() {
     CHECK(vj::kInternalRate == 22050 && vj::kFftSize == 2048 && vj::kHop == 512, "analysis frame");
     CHECK(vj::kKickThresholdDb == 6 && vj::kSteadyRunBars == 4 && vj::kDropMinPauseBars == 2, "rules");
     CHECK(vj::kDropMinRunBars == 4 && vj::kDropMinSpacingBars == 16 && vj::kDropReplaceDb == 3, "drop filters");
+    CHECK(vj::kSectionMaxGapBars == 1 && vj::kSectionMinBars == 16 && vj::kSectionMinBarsAtOutro == 8, "sections");
     CHECK(vj::kMinBars == 32 && vj::kMinConfidence == 0.1, "steady thresholds");
 
     barLookup();
@@ -454,6 +525,9 @@ int main() {
     oneBarGaps();
     choppy();
     teknoDrops();
+    teaseThenDrop();
+    shortReturn();
+    shortSections();
     dropSpacing();
     texture();
     dropStrength();
