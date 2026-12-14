@@ -38,5 +38,19 @@ int main() {
     r = matchMarks({10, 11}, {10.5}, 4.0);
     CHECK_EQ(r.hits, 2, "two marks may share a drop");
     CHECK_EQ(r.extraDrops, 0, "drop is marked");
+    g_context = "boundaries";
+    CHECK(stripFileScheme("file:///Users/a b/c.mp3") == "/Users/a b/c.mp3", "strips scheme");
+    CHECK(stripFileScheme("/Users/a.mp3") == "/Users/a.mp3", "native unchanged");
+    CHECK(stripFileScheme("") == "", "empty unchanged");
+    CHECK(stripFileScheme("http://x/y") == "http://x/y", "other scheme unchanged");
+    r = matchMarks({14.0}, {10.0}, 4.0);
+    CHECK_EQ(r.hits, 1, "exactly one bar hits");
+    r = matchMarks({14.01}, {10.0}, 4.0);
+    CHECK_EQ(r.misses, 1, "just over one bar misses");
+    r = matchMarks({12.0}, {10.0, 13.0}, 4.0);
+    CHECK(r.markDrop[0] == 1, "nearest of two drops");
+    CHECK_EQ(r.extraDrops, 1, "other drop is extra");
+    r = matchMarks({12.0}, {10.0, 14.0}, 4.0);
+    CHECK(r.markDrop[0] == 1, "tie goes to the later drop");
     TEST_MAIN_END();
 }

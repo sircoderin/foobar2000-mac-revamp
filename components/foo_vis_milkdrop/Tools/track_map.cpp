@@ -70,13 +70,20 @@ std::string mmss(double s) {
     return buf;
 }
 
-std::vector<milk::Mark> readMarks(const char *file) {
+// Paths come back without a file:// scheme. `malformed` counts the lines that don't parse.
+std::vector<milk::Mark> readMarks(const char *file, int *malformed = nullptr) {
     std::vector<milk::Mark> marks;
     std::ifstream in(file);
     std::string line;
     while (std::getline(in, line)) {
+        if (line.empty() || line == "\r") continue;
         milk::Mark m;
-        if (milk::parseMarkLine(line, m)) marks.push_back(m);
+        if (milk::parseMarkLine(line, m)) {
+            m.path = milk::stripFileScheme(m.path);
+            marks.push_back(m);
+        } else if (malformed) {
+            (*malformed)++;
+        }
     }
     return marks;
 }
@@ -88,9 +95,11 @@ int marksPaths(const char *file) {
         return 1;
     }
     std::set<std::string> paths, skipped;
-    for (const milk::Mark &m : readMarks(file)) (m.subsong == 0 ? paths : skipped).insert(m.path);
+    int malformed = 0;
+    for (const milk::Mark &m : readMarks(file, &malformed)) (m.subsong == 0 ? paths : skipped).insert(m.path);
     for (const std::string &p : skipped)
-        if (!paths.count(p)) fprintf(stderr, "note: skipping %s (only marks on subsong > 0)\n", p.c_str());
+        fprintf(stderr, "note: ignoring marks on subsong > 0 of %s\n", p.c_str());
+    if (malformed) fprintf(stderr, "note: skipped %d malformed line%s\n", malformed, malformed == 1 ? "" : "s");
     for (const std::string &p : paths) printf("%s\n", p.c_str());
     return 0;
 }
@@ -108,7 +117,7 @@ int marksForTrack(const char *marksFile, const char *path, const char *totalsFil
     using namespace vj;
     std::vector<double> marks;
     for (const milk::Mark &m : readMarks(marksFile))
-        if (m.subsong == 0 && m.path == path) marks.push_back(m.seconds);
+        if (m.subsong == 0 && m.path == milk::stripFileScheme(path)) marks.push_back(m.seconds);
     std::sort(marks.begin(), marks.end());
     printf("== %s\n", path);
     const std::vector<float> mono = readStdin();

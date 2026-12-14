@@ -36,6 +36,13 @@ inline std::string formatMmSs(double seconds) {
     return buf;
 }
 
+// "file:///a/b" -> "/a/b"; other paths are returned unchanged. Keeps one key per file
+// whether the marks were written as URLs or native paths.
+inline std::string stripFileScheme(const std::string &path) {
+    static const std::string scheme = "file://";
+    return path.compare(0, scheme.size(), scheme) == 0 ? path.substr(scheme.size()) : path;
+}
+
 // A path that fits the line format: not empty, no tab or newline.
 inline bool markPathOk(const std::string &path) {
     return !path.empty() && path.find_first_of("\t\r\n") == std::string::npos;

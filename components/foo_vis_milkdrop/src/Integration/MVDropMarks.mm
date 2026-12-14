@@ -7,6 +7,7 @@
 #include "../fb2k_sdk.h"
 #include "../Core/DropMarksCore.h"
 
+#import <QuartzCore/QuartzCore.h>
 #include <cstdio>
 #include <string>
 
@@ -30,17 +31,24 @@ bool appendLine(const std::string &line) {
     if (folder.empty()) return false;
     const std::string file = folder + "/" + milk::kMarksFileName;
     FILE *f = fopen(file.c_str(), "ab");
-    if (!f) return false;
+    if (!f) {
+        NSLog(@"[MilkDrop Visualizer] Can't write drop marks: %s", file.c_str());
+        return false;
+    }
     const std::string out = line + "\n";
     const bool ok = fwrite(out.data(), 1, out.size(), f) == out.size();
-    return fclose(f) == 0 && ok;
+    if (fclose(f) != 0 || !ok) {
+        NSLog(@"[MilkDrop Visualizer] Can't write drop marks: %s", file.c_str());
+        return false;
+    }
+    return true;
 }
 
 } // namespace
 
 NSString *MVMarkDropNow(void) {
-    static CFAbsoluteTime lastPress = 0;
-    const CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    static CFTimeInterval lastPress = 0;
+    const CFTimeInterval now = CACurrentMediaTime();
     if (lastPress != 0 && now - lastPress < milk::kMarkMinGapSeconds) return nil;
     lastPress = now;
 
@@ -53,13 +61,15 @@ NSString *MVMarkDropNow(void) {
         if (!pc->get_now_playing(track) || track.is_empty()) return @"No track to mark";
         length = track->get_length();
         if (!(length > 0)) return @"No track to mark";   // a stream
-        path = track->get_path();
+        pfc::string8 native;
+        if (!filesystem::g_get_native_path(track->get_path(), native)) return @"Can't mark this track";
+        path = native.c_str();
         subsong = (int)track->get_subsong_index();
         position = pc->playback_get_position();
     } catch (...) {
         return @"No track to mark";
     }
     if (!milk::markPathOk(path)) return @"Can't mark this track";
-    if (!appendLine(milk::formatMarkLine(path, subsong, position))) return @"Can't mark this track";
+    if (!appendLine(milk::formatMarkLine(path, subsong, position))) return @"Can't save the mark";
     return [NSString stringWithUTF8String:("Drop marked at " + milk::formatMmSs(position)).c_str()];
 }

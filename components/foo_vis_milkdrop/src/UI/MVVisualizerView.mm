@@ -655,6 +655,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     }
     // M marks a drop; it works without presets.
     if ([event.charactersIgnoringModifiers.lowercaseString isEqualToString:@"m"]) {
+        if (event.isARepeat) return;
         NSString *text = MVMarkDropNow();
         if (text) [self mv_flashText:text];
         return;
