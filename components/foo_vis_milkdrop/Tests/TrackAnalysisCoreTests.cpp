@@ -375,6 +375,48 @@ void textureBalance() {
     CHECK(steady.textureBars.empty(), "a steady track has no texture change");
 }
 
+// The hats (mid and high bands) play 4 dB quieter from `shiftBar`, with
+// kick and bass unchanged.
+std::vector<float> hatsShiftTrack(const SynthSpec &spec, int shiftBar) {
+    std::vector<double> downbeats;
+    const std::vector<float> full = synthesize(spec, &downbeats);
+    SynthSpec hatsOnly = spec;
+    hatsOnly.kick = false;
+    const std::vector<float> hats = synthesize(hatsOnly, nullptr);
+    const size_t from = (size_t)std::lround(downbeats[(size_t)shiftBar] * spec.sampleRate);
+    const float gain = (float)std::pow(10.0, -4.0 / 20.0);
+    std::vector<float> audio = full;
+    for (size_t i = from; i < audio.size() && i < hats.size(); i++) audio[i] = full[i] - hats[i] + gain * hats[i];
+    return audio;
+}
+
+// A texture change must land on a kick bar, clear of the bars before a drop.
+void textureClearOfDrops() {
+    g_context = "texture clear of drops";
+    // A 10-bar breakdown (60-69) with the shift in its middle (bar 64), then
+    // 8 kick bars too short for a drop, a 4-bar pause and the drop at 82.
+    // The novelty peaks inside the breakdown: no texture bar there.
+    SynthSpec spec;
+    spec.bars = 160;
+    spec.kickOff = {{60, 10}, {78, 4}};
+    vj::TrackMap map = analyze(hatsShiftTrack(spec, 64), spec.sampleRate);
+    printf("  breakdown shift: drops {%s}, texture bars {%s}\n", join(dropBars(map)).c_str(),
+           join(map.textureBars).c_str());
+    bool inBreakdown = false;
+    for (int b : map.textureBars) inBreakdown = inBreakdown || (b >= 60 && b < 70);
+    CHECK(!inBreakdown, "no texture bar on the no-kick bars of a breakdown");
+
+    // The shift at bar 78, 5 bars before the drop at 83 (pause 81-82).
+    spec.kickOff = {{81, 2}};
+    map = analyze(hatsShiftTrack(spec, 78), spec.sampleRate);
+    printf("  shift before a drop: drops {%s}, texture bars {%s}\n", join(dropBars(map)).c_str(),
+           join(map.textureBars).c_str());
+    CHECK(dropBars(map) == std::vector<int>({83}), "the drop at 83");
+    bool beforeDrop = false;
+    for (int b : map.textureBars) beforeDrop = beforeDrop || (b >= 83 - vj::kTextureDropClearBars && b <= 83);
+    CHECK(!beforeDrop, "no texture bar within kTextureDropClearBars before a drop");
+}
+
 // Pauses of 2 bars (24-25) and 8 bars (72-79); the bars after `louderBar` are
 // played 6 dB louder.
 vj::TrackMap dropTrack(int louderBar) {
@@ -584,6 +626,7 @@ int main() {
     dropSpacing();
     texture();
     textureBalance();
+    textureClearOfDrops();
     dropStrength();
     offGridBoom();
     leadIn();

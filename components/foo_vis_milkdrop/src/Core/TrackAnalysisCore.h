@@ -86,6 +86,7 @@ constexpr double kNoveltyPercentile = 0.85;
 constexpr double kTextureMinNovelty = 2.0; // absolute floor (z units, over the kick bars) for a texture peak
 constexpr int kTextureMinSpacingBars = 16; // at most one texture change per this many bars
 constexpr int kTextureEdgeBars = 2;        // no texture within this of a pause edge, intro end or outro start
+constexpr int kTextureDropClearBars = 8;   // no texture this many bars or fewer before a drop (the director holds changes there)
 constexpr int kPhraseBars = 8;
 constexpr int kMinBars = 32;
 constexpr double kMinConfidence = 0.1;
@@ -708,17 +709,24 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
         }
         novelty[b] = std::sqrt(dist);
     }
-    const double threshold = std::max(kTextureMinNovelty,
-        percentile(std::vector<double>(novelty.begin() + 1, novelty.end()), kNoveltyPercentile));
+    // Candidates are kick bars only (a no-kick bar straddles a pause, where
+    // the kick bars either side of it differ anyway), and so is the
+    // percentile threshold, which pause-straddling bars would inflate.
+    std::vector<double> kickNovelty;
+    for (int b = 1; b < n; b++)
+        if (counts[b]) kickNovelty.push_back(novelty[b]);
+    const double threshold = std::max(kTextureMinNovelty, percentile(kickNovelty, kNoveltyPercentile));
     std::vector<int> candidates;
     for (int b = 1; b < n; b++)
-        if (novelty[b] > novelty[b - 1] && (b + 1 >= n || novelty[b] >= novelty[b + 1]) && novelty[b] > threshold)
+        if (counts[b] && novelty[b] > novelty[b - 1] && (b + 1 >= n || novelty[b] >= novelty[b + 1]) &&
+            novelty[b] > threshold)
             candidates.push_back(b);
     std::stable_sort(candidates.begin(), candidates.end(), [&](int a, int b) { return novelty[a] > novelty[b]; });
     for (int b : candidates) {
         bool ok = b >= map.introEndBar + kTextureEdgeBars && b <= map.outroStartBar - kTextureEdgeBars;
         for (const Pause &p : map.pauses)
             ok = ok && std::abs(b - p.startBar) > kTextureEdgeBars && std::abs(b - (p.startBar + p.bars)) > kTextureEdgeBars;
+        for (const Drop &d : map.drops) ok = ok && !(d.bar >= b && d.bar - b <= kTextureDropClearBars);
         for (int t : map.textureBars) ok = ok && std::abs(b - t) >= kTextureMinSpacingBars;
         if (ok) map.textureBars.push_back(b);
     }

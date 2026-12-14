@@ -77,11 +77,13 @@ mid, high and full-band levels. A bar has a kick when its kick-band level is wit
   10th percentile of the non-silent no-kick bars, so a silent intro does not give its drop a jump from the dB floor.
 - **Biggest drop**: the strongest; drops within 0.5 dB of it tie, and the longer pause before wins.
 - **Texture changes**: peaks of a novelty curve over the band levels and the low-mid and low-high balance (two
-  Gaussian-tapered 8-bar windows either side of each bar), above the 85th percentile of the curve and an absolute
-  floor of 2 z units, 16+ bars apart, and not within 2 bars of a pause edge, the intro end or the outro start. Only
-  kick bars count, both for the z-score (mean and spread over the kick bars) and inside the windows: over all bars,
-  intros and breakdowns widen the spread so much that a 3-4 dB shift in the mix (mids pulled back under the kick,
-  "the mix opens up") vanished, and pause edges read as changes.
+  Gaussian-tapered 8-bar windows either side of each bar), on kick bars only, above the 85th percentile of the curve
+  over the kick bars and an absolute floor of 2 z units, 16+ bars apart, not within 2 bars of a pause edge, the intro
+  end or the outro start, and not 8 bars or fewer before a drop (the director holds changes there). Only kick bars
+  count, both for the z-score (mean and spread over the kick bars) and inside the windows: over all bars, intros and
+  breakdowns widen the spread so much that a 3-4 dB shift in the mix (mids pulled back under the kick, "the mix opens
+  up") vanished, and pause edges read as changes. Tuning risk: the six features are correlated (a mid shift moves
+  mid, full and low-mid), so a single band shift counts about twice; retune the floor with that in mind.
 - **Phrase offset**: the bar position mod 8 where the most drops and texture changes land.
 - **Steady kick**: 32+ bars, tempo confidence 0.1+, an intro end before the outro start, and kick in at least half
   the bars between them. Otherwise the timer runs.
