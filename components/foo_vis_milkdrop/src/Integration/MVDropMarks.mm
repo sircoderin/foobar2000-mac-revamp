@@ -32,13 +32,13 @@ bool appendLine(const std::string &line) {
     const std::string file = folder + "/" + milk::kMarksFileName;
     FILE *f = fopen(file.c_str(), "ab");
     if (!f) {
-        NSLog(@"[MilkDrop Visualizer] Can't write drop marks: %s", file.c_str());
+        FB2K_console_formatter() << "[MilkDrop Visualizer] Can't write drop marks: " << file.c_str();
         return false;
     }
     const std::string out = line + "\n";
     const bool ok = fwrite(out.data(), 1, out.size(), f) == out.size();
     if (fclose(f) != 0 || !ok) {
-        NSLog(@"[MilkDrop Visualizer] Can't write drop marks: %s", file.c_str());
+        FB2K_console_formatter() << "[MilkDrop Visualizer] Can't write drop marks: " << file.c_str();
         return false;
     }
     return true;

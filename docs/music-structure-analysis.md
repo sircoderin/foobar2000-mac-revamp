@@ -69,16 +69,23 @@ mid, high and full-band levels. A bar has a kick when its kick-band level is wit
 
 - **Intro and outro**: the intro ends at the first run of 4+ kick bars; the outro starts after the last such run.
 - **Pauses**: runs of no-kick bars between the intro end and the outro start.
-- **Drops** (user's decision on the exact rule, after a listening check): the bar where the kick returns after 2+
-  bars without it and then keeps going for at least 4 bars. The first kick after the intro is always a drop (when
-  the intro is 2+ bars). Drops are at least 16 bars apart: a later drop within 16 bars of the last kept one is
-  discarded, unless it is 3+ dB stronger, when it takes that slot; the intro-end drop is never replaced.
+- **Kick sections and drops** (the exact rule is the user's decision, after a listening check): a section is a
+  maximal stretch of kick bars with no gap longer than 1 bar (`kSectionMaxGapBars`), so Tek's "7 on, 1 off" stays one
+  section. A section qualifies at 16+ bars (`kSectionMinBars`), or 8+ when it reaches the outro start or the last bar.
+  Its drop is the start of its first run of 4+ kick bars; a section starting before bar 2 has no drop (the track opens
+  with the kick). A short kick tease between pauses is no section, so it triggers nothing. The first qualifying
+  section's drop is the intro-end drop. Drops are at least 16 bars apart: a later drop within 16 bars of the last kept
+  one is discarded, unless it is 3+ dB stronger, when it takes that slot; the intro-end drop is never replaced.
+  `pauseBefore` is the gap (no-kick bars) between the previous kick section and this one.
+- **Known limits**: Constellar's kick return at 6:05 is still detected as a drop (the section after it is long enough),
+  and Signal Being has no drop at 3:00 (the kick there does not start a qualifying section).
 - **Drop strength**: full-band dB of the 2 bars after minus the 2 bars before. The "before" level is floored at the
   10th percentile of the non-silent no-kick bars, so a silent intro does not give its drop a jump from the dB floor.
 - **Biggest drop**: the strongest; drops within 0.5 dB of it tie, and the longer pause before wins.
-- **Texture changes**: peaks of a novelty curve over the band levels and the low-mid and low-high balance (two
+- **Texture changes**: peaks of a novelty curve over the band levels and the balance features low minus mid and low
+  minus high (so "the mix opens up", mids and highs pulled back under a steady kick, reads as a change; two
   Gaussian-tapered 8-bar windows either side of each bar), on kick bars only, above the 85th percentile of the curve
-  over the kick bars and an absolute floor of 2 z units, 16+ bars apart, not within 2 bars of a pause edge, the intro
+  over the kick bars only (`kNoveltyPercentile`; pause-straddling bars would inflate it) and an absolute floor of 2 z units, 16+ bars apart, not within 2 bars of a pause edge, the intro
   end or the outro start, and not 8 bars or fewer before a drop (the director holds changes there). Only kick bars
   count, both for the z-score (mean and spread over the kick bars) and inside the windows: over all bars, intros and
   breakdowns widen the spread so much that a 3-4 dB shift in the mix (mids pulled back under the kick, "the mix opens
@@ -89,7 +96,7 @@ mid, high and full-band levels. A bar has a kick when its kick-band level is wit
   the bars between them. Otherwise the timer runs.
 
 The director (rules in the header comment of `VJDirectorCore.h`) then: a long blend into a new family at the track
-start; a hard cut on each drop; calm 32-bar changes in the intro and outro; in kick stretches a change on an 8-bar
+start; each drop plays the punch (below); calm 32-bar changes in the intro and outro; in kick stretches a change on an 8-bar
 boundary when a texture change snaps to it, otherwise at the pace's cap (64 / 32 / 16 bars) on a 16-bar boundary;
 never sooner than 8 bars after the last change or fewer than 8 bars before a drop. Pauses of 4+ bars dim gradually
 (user's decision); the biggest drop flashes at most once per track, and never when the lock blocked its cut.
@@ -99,15 +106,29 @@ start and on a drop that starts the family, otherwise a different preset of the 
 subfolder (`PresetCycle::nextInOtherGroup` / `nextInSameGroup`). Shuffle and the similar-preset settings apply only to
 the timer and the keys.
 
-## The preset-load freeze and the hard-cut lead
+## The preset-load freeze and the punch lead
 
 `projectm_load_preset_file` parses the preset, translates its shaders and compiles them on the main thread with the GL
 context held. The outgoing preset freezes for that time, which is the same for every preset change and is accepted
 for now; moving preparation off the main thread would need a libprojectM patch.
 
-So a cut lands on the drop, the director issues it early by the **hard-cut lead**: the moving average of the last 5
-measured load times (`LoadTimeAverage`), 30 ms before the first load is timed, capped at 0.25 s so one slow shader
-compile does not pull later cuts visibly early. The debug overlay (D) shows the last load time.
+So the change lands on the kick, the director issues it early by the **punch lead**
+(`punchHardCutLead` in `VJDirectorCore.h`): the **load lead** (the moving average of the last 5 measured load times,
+`LoadTimeAverage`, 30 ms before the first load is timed, capped at 0.25 s so one slow shader compile does not pull
+later drops visibly early) plus `kPunchLeadInSeconds` (0.06 s, the old preset's zoom-out before the switch) plus one
+frame (the last measured frame interval, capped at `kMaxFrameLeadSeconds`, 1/30 s, so a stall or pause does not pull
+the drop early). The director fires up to one frame late and the switch shows on the first frame after it, so the extra
+frame keeps the switch point within one frame before the drop, never after. The debug overlay (D) shows the last load
+time.
+
+## The drop punch
+
+A drop does not hard cut. It starts a short transition (`kPunchSeconds`, 0.26 s) with a patched projectM transition
+shader (`patches/projectm-4.1.8-soft-transitions.patch`): the old preset zooms out and blurs radially up to the kick,
+then the new one starts slightly zoomed in and brighter and settles. The new preset is never visible after the kick.
+The view picks it through `projectm_mv_set_next_transition_punch`; when the shader did not compile
+(`projectm_mv_has_punch_transition`), drops fall back to the hard cut, and the console says so. Lock (L) still blocks
+drops. The numbers (`kPunchZoom`, `kPunchBrightness`, `kPunchBlur`) are in `VJDirectorCore.h`.
 
 Playback position handling: a gap of more than 0.5 s between frames, or any backward jump, counts as a seek, so
 nothing fires for what was jumped over and drops already passed do not cut. Backward steps under 50 ms are reporting
@@ -122,7 +143,14 @@ capped at 50 ms. When the average stays over 12 ms for 2 s, the preset goes on a
 symlink-resolved preset folder, because the folder scan returns resolved paths) and is excluded alongside presets with
 missing textures. If both lists together would exclude every preset, only the missing-texture list is applied.
 Sustained outside CPU or GPU load (a build, another heavy app) can push ordinary presets over the budget and mark them
-slow; "Forget slow presets" in Preferences clears the list.
+slow; "Forget slow presets (N)" in Preferences clears the list.
+
+## Drop marks
+
+While listening, M in the visualizer marks the playback position as a drop. Each press appends a line to
+`~/Library/foobar2000-v2/milkdrop-drop-marks.tsv` (file path, subsong, position; native file paths the tool can open)
+and the overlay confirms it. Nothing is marked while nothing plays or on a stream, and presses within a second of the
+last are ignored. Write failures go to the foobar2000 console (`DropMarksCore.h`, `Integration/MVDropMarks.mm`).
 
 ## Tuning with `Tools/track_map.sh`
 
@@ -159,4 +187,7 @@ Output per file (bars 1-based, as in the debug overlay):
 - The marker row under each bar row shows where the director acts. A `D` on the intro end hides its `[`.
 - Workflow: run a handful of tracks, play them in foobar2000 with the overlay on (D), and compare where the drops
   and changes land with what you hear. Change a constant, rerun the tool, then `./Scripts/build.sh`.
+- `./Tools/track_map.sh --marks [marks-file]` compares the marked drops with the detected ones (default file as
+  above): per track the marks, drops, hits (a mark within one bar of a drop), misses and extra drops, then totals. Only
+  subsong 0 of each marked track is analysed. Use it to retune the section and novelty constants.
 - User audio never goes into the repo.

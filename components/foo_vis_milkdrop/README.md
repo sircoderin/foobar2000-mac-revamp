@@ -28,7 +28,7 @@ Presets already shown are remembered across restarts (`~/Library/foobar2000-v2/m
 
 - **Timing**: when a track's structure can't be followed (see below), like MilkDrop 2 a change is due after the auto-advance interval (default 16 s) plus a random extra of up to 10 s, drawn again for each preset (0-30 s in Preferences).
 - **Beat changes**: on by default. Auto-advance decides when a change is due; the first strong beat after that starts the blend, and if none comes it changes 5 seconds later anyway (like MilkDrop).
-- **Blending**: every automatic change except a cut on a drop blends over the blend length (default 5 s, 1-10 s), using soft blend, warp or zoom-blur transitions only. The track-start, intro and outro blends of structure following last 8 s. MilkDrop used 2.7 s; set Blend there for its feel. Changes from → ← R blend over 1.7 s (MilkDrop's user blend).
+- **Blending**: every automatic change except the punch on a drop blends over the blend length (default 5 s, 1-10 s), using soft blend, warp or zoom-blur transitions only. The track-start, intro and outro blends of structure following last 8 s. MilkDrop used 2.7 s; set Blend there for its feel. Changes from → ← R blend over 1.7 s (MilkDrop's user blend).
 - **Handover**: when rendering moves to another view (window closed, "Show Here"), it continues from the preset that was showing.
 
 ### Following the music's structure
@@ -36,8 +36,8 @@ Presets already shown are remembered across restarts (`~/Library/foobar2000-v2/m
 When a track starts, the visualizer reads the whole file in the background (about a second or two) and maps its bars, kick, pauses, drops, texture changes, intro and outro. Preset changes then follow the music instead of the timer:
 
 - **Track start**: a long blend into a new top-level preset category (Fractal, Hypnotic and so on in cream-of-the-crop).
-- **Drops**: where the kick comes back after 2 or more bars without it and keeps going, the preset changes with a hard cut exactly on the drop.
-- **Long kick stretches**: changes on 8-bar phrase boundaries when the sound changes (leads, hats, acid lines), otherwise after a set number of bars; never sooner than 8 bars after the last change.
+- **Drops**: where the kick returns after a pause and a kick section of 16 or more bars starts, the preset changes with a short punch (a quick zoom and flash) that lands on the kick. Short kick teases do not count.
+- **Long kick stretches**: changes on 8-bar phrase boundaries when the sound changes (leads, hats, acid lines, or the mix opening up), otherwise after a set number of bars; never sooner than 8 bars after the last change.
 - **Intro and outro**: calm, long blends on 32-bar boundaries only.
 - **Pauses** of 4 or more bars dim the picture gradually.
 - **Preset choice**: within a track, each change picks another preset of the same category, preferably from another subfolder.
@@ -50,7 +50,7 @@ Settings, in Preferences → MilkDrop Visualizer:
 
 The timer (auto-advance, random extra, shuffle, similar presets, beat changes) still runs for internet radio and other streams of unknown length, files longer than 20 minutes (DJ mixes, live sets), tracks without a steady kick (ambient, jazz), and when a track can't be read. Its settings sit under "When the structure can't be followed:" in Preferences. L still blocks every automatic change, and → ← R still change presets by hand.
 
-Press D in the visualizer to show the debug overlay: the bar, its place in the 16-bar phrase, kick on or off, the next drop, the reason for the last change, the pace and the last preset load time, or why the timer is running.
+Presets that stay too slow to draw (over 12 ms a frame for 2 s) are skipped from then on and remembered; "Forget slow presets (N)" in Preferences brings them back. Press D in the visualizer to show the debug overlay: the bar, its place in the 16-bar phrase, kick on or off, the next drop, the reason for the last change, the pace and the last preset load time, or why the timer is running.
 
 ## Where it shows
 
@@ -71,6 +71,7 @@ When the visualizer has focus (click it to focus):
 | R | Random preset |
 | L | Lock or unlock the current preset |
 | D | Show or hide the debug overlay |
+| M | Mark the current playback position as a drop (for tuning, see `docs/music-structure-analysis.md`) |
 
 ## Rendering
 
