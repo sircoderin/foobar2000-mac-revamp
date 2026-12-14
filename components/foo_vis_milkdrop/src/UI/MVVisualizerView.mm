@@ -178,7 +178,7 @@ NSAttributedString *shadowedString(NSString *text, NSFont *font, NSTextAlignment
 
 } // namespace
 
-@interface MVVisualizerView ()
+@interface MVVisualizerView () <NSMenuDelegate>
 - (void)mv_tickFromDisplayLink:(uint64_t)hostTime;
 - (void)mv_shutdown;
 - (void)mv_presetFailed:(const char *)file message:(const char *)message;
@@ -360,6 +360,9 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     NSString *_externalButtonTitle;
     NSString *_presetMessage;
     NSButton *_openButton;
+    NSPopUpButton *_listenButton;                    // pull-down: what to listen to while foobar2000 is idle
+    NSLayoutConstraint *_listenBesideOpen;           // trailing to Open in Window's leading
+    NSLayoutConstraint *_listenAtEdge;               // trailing to the view (no Open in Window)
     NSTrackingArea *_hoverArea;
     BOOL _hovering;
     NSView *_debugBox;              // D key: the follower's status, bottom left
@@ -400,7 +403,10 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
             [nc addObserverForName:kMVInputCaptureStateNotification object:nil queue:[NSOperationQueue mainQueue]
                         usingBlock:^(NSNotification *) { [weakSelf mv_updateRenderState]; }],
             [nc addObserverForName:MVInputDevicesDidChangeNotification object:nil queue:[NSOperationQueue mainQueue]
-                        usingBlock:^(NSNotification *) { [weakSelf mv_updateRenderState]; }],
+                        usingBlock:^(NSNotification *) {
+                            [weakSelf mv_updateRenderState];
+                            [weakSelf mv_refreshListenTitleIfShown];
+                        }],
         ];
 
         if (!g_liveViews) g_liveViews = [NSHashTable weakObjectsHashTable];
@@ -540,6 +546,20 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _openButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self addSubview:_openButton];
 
+    _listenButton = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:YES];
+    _listenButton.bezelStyle = NSBezelStyleRounded;
+    _listenButton.controlSize = NSControlSizeSmall;
+    _listenButton.font = [NSFont systemFontOfSize:[NSFont systemFontSizeForControlSize:NSControlSizeSmall]];
+    _listenButton.autoenablesItems = NO;
+    _listenButton.menu.autoenablesItems = NO;
+    _listenButton.menu.delegate = self;
+    _listenButton.hidden = YES;
+    _listenButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [_listenButton addItemWithTitle:@"Listen: Nothing"];
+    [self addSubview:_listenButton];
+    _listenBesideOpen = [_listenButton.trailingAnchor constraintEqualToAnchor:_openButton.leadingAnchor constant:-8];
+    _listenAtEdge = [_listenButton.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-8];
+
     _debugBox = [[NSView alloc] initWithFrame:NSZeroRect];
     _debugBox.wantsLayer = YES;
     _debugBox.layer.backgroundColor = [NSColor colorWithWhite:0 alpha:0.5].CGColor;
@@ -570,6 +590,8 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 
         [_openButton.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-8],
         [_openButton.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-8],
+        [_listenButton.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-8],
+        _listenAtEdge,
 
         [_debugBox.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:12],
         [_debugBox.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-10],
@@ -635,7 +657,77 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 
 // "Open in Window" (bottom right) shows only while the pointer is over the view.
 - (void)mv_updateOpenButton {
-    _openButton.hidden = !(_onOpenInWindow && _hovering);
+    BOOL showOpen = _onOpenInWindow && _hovering;
+    _openButton.hidden = !showOpen;
+    // The listen button sits left of Open in Window, or takes its place when that is absent.
+    _listenBesideOpen.active = NO;
+    _listenAtEdge.active = NO;
+    (showOpen ? _listenBesideOpen : _listenAtEdge).active = YES;
+    if (_hovering && _listenButton.hidden) [self mv_refreshListenTitle];
+    _listenButton.hidden = !_hovering;
+}
+
+- (void)mv_refreshListenTitleIfShown {
+    if (!_listenButton.hidden) [self mv_refreshListenTitle];
+}
+
+// Title of the listen button. With the setting at Nothing no device list is read (same as 1.1.1).
+- (void)mv_refreshListenTitle {
+    NSString *uid = MVIdleInputUID() ?: @"";
+    NSString *name = MVIdleInputName() ?: @"";
+    std::vector<milk::InputDevice> devices;
+    milk::MicAccess access = milk::MicAccess::Unknown;
+    if (uid.length > 0) {
+        devices = [MVInputDevices.shared devices];
+        access = [MVInputDevices.shared access];
+    }
+    const std::string t = milk::listenButtonTitle(devices, uid.UTF8String ?: "", name.UTF8String ?: "", access);
+    NSString *title = [NSString stringWithUTF8String:t.c_str()] ?: @"";
+    if (_listenButton.numberOfItems == 0) [_listenButton addItemWithTitle:title];
+    else [_listenButton itemAtIndex:0].title = title;
+}
+
+// Rebuilt each time the menu opens: access can change in System Settings without a notice.
+- (void)menuNeedsUpdate:(NSMenu *)menu {
+    if (menu != _listenButton.menu) return;
+    NSString *uid = MVIdleInputUID() ?: @"";
+    NSString *name = MVIdleInputName() ?: @"";
+    const std::vector<milk::InputDevice> devices = [MVInputDevices.shared devices];
+    const milk::MicAccess access = [MVInputDevices.shared access];
+    const std::string t = milk::listenButtonTitle(devices, uid.UTF8String ?: "", name.UTF8String ?: "", access);
+    [menu removeAllItems];
+    menu.autoenablesItems = NO;
+    NSMenuItem *titleItem = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:t.c_str()] ?: @""
+                                                       action:nil keyEquivalent:@""];
+    [menu addItem:titleItem];   // a pull-down's first item is its title
+    using K = milk::InputMenuItem::Kind;
+    for (const milk::InputMenuItem &it : milk::inputMenu(devices, uid.UTF8String ?: "", name.UTF8String ?: "", access)) {
+        if (it.kind == K::AccessOff) [menu addItem:[NSMenuItem separatorItem]];
+        NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:it.title.c_str()] ?: @""
+                                                    action:nil keyEquivalent:@""];
+        mi.enabled = it.enabled;
+        mi.state = it.checked ? NSControlStateValueOn : NSControlStateValueOff;
+        if (it.enabled && it.kind != K::Heading) {
+            mi.target = self;
+            mi.action = @selector(mv_listenChosen:);
+            if (it.kind == K::Device) mi.representedObject = [NSString stringWithUTF8String:it.uid.c_str()];
+            mi.tag = it.kind == K::Device ? 1 : it.kind == K::AccessOff ? 2 : 0;
+        }
+        [menu addItem:mi];
+    }
+}
+
+- (void)mv_listenChosen:(NSMenuItem *)item {
+    if (item.tag == 2) {
+        [MVInputDevices.shared openPrivacySettings];
+    } else if (item.tag == 1) {
+        NSString *uid = item.representedObject;
+        MVSetIdleInput(uid, item.title);
+        if ([MVInputDevices.shared access] == milk::MicAccess::Unknown)
+            [MVInputDevices.shared requestAccess:^(milk::MicAccess) {}];
+    } else {
+        MVSetIdleInput(@"", @"");
+    }
 }
 
 - (void)updateTrackingAreas {
@@ -1530,6 +1622,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 
 - (void)mv_configChanged {
     if (_shutDown || g_mvShutDown.load()) return;
+    [self mv_refreshListenTitleIfShown];
     if (![MVPresetFolder() isEqualToString:_scannedFolder ?: @""]) {
         [self reloadPresets];
         [self mv_updateRenderState];   // the idle input setting may have changed

@@ -6,6 +6,7 @@
 #import "MVPreferences.h"
 #include "../fb2k_sdk.h"
 #import "../Integration/MVConfig.h"
+#import "../Integration/MVInputDevices.h"
 #import "../../../../shared/PreferencesCommon.h"
 #include "../Core/TransitionCore.h"
 
@@ -20,6 +21,7 @@ static const double kMVMaxAdvance = 300.0;
 
 @interface MVPreferences () <NSTextFieldDelegate> {
     NSTextField *_folderField;
+    NSPopUpButton *_listenPopup;
     NSButton *_forgetSlowButton;
     NSTextField *_secondsField;
     NSStepper *_stepper;
@@ -50,11 +52,14 @@ static const double kMVMaxAdvance = 300.0;
 - (NSString *)preferencesTitle { return @"MilkDrop Visualizer"; }
 
 - (void)loadView {
-    self.view = [[MVPrefsFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 520, 502)];
+    self.view = [[MVPrefsFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 520, 560)];
     [self buildUI];
     [self refresh];
+    [self rebuildListenPopup];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(configChanged:)
                                                  name:MVConfigDidChangeNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(devicesChanged:)
+                                                 name:MVInputDevicesDidChangeNotification object:nil];
 }
 
 - (void)buildUI {
@@ -65,6 +70,17 @@ static const double kMVMaxAdvance = 300.0;
     title.frame = NSMakeRect(x, y, 400, 20);
     [self.view addSubview:title];
     y += 32;
+
+    NSTextField *listenNote = JLCreateHelperText(@"When foobar2000 isn't playing, listen to:");
+    listenNote.frame = NSMakeRect(x, y, 480, 16);
+    [self.view addSubview:listenNote];
+    y += 20;
+
+    _listenPopup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(x + JLPrefsLabelWidth, y, 270, 24) pullsDown:NO];
+    _listenPopup.target = self;
+    _listenPopup.action = @selector(listenChanged:);
+    [self.view addSubview:_listenPopup];
+    y += 38;
 
     NSTextField *folderLabel = JLCreateLabel(@"Preset folder:");
     folderLabel.frame = NSMakeRect(x, y + 2, JLPrefsLabelWidth, 17);
@@ -197,7 +213,10 @@ static const double kMVMaxAdvance = 300.0;
     [self.view addSubview:note];
 }
 
-- (void)refresh { [self refreshForce:NO]; }
+- (void)refresh {
+    [self refreshForce:NO];
+    [self rebuildListenPopup];
+}
 
 // Text fields being edited are left alone unless force is set (commit paths).
 - (void)refreshForce:(BOOL)force {
@@ -232,6 +251,52 @@ static const double kMVMaxAdvance = 300.0;
 }
 
 - (void)configChanged:(NSNotification *)n { [self refresh]; }
+
+- (void)viewWillAppear {
+    [super viewWillAppear];
+    [self rebuildListenPopup];
+}
+
+- (void)devicesChanged:(NSNotification *)n { [self rebuildListenPopup]; }
+
+// Same items as the hover menu, minus the heading (the helper text above is the heading).
+- (void)rebuildListenPopup {
+    NSString *uid = MVIdleInputUID() ?: @"";
+    NSString *name = MVIdleInputName() ?: @"";
+    const std::vector<milk::InputDevice> devices = [MVInputDevices.shared devices];
+    const milk::MicAccess access = [MVInputDevices.shared access];
+    NSMenu *menu = _listenPopup.menu;
+    menu.autoenablesItems = NO;
+    [menu removeAllItems];
+    using K = milk::InputMenuItem::Kind;
+    NSMenuItem *selected = nil;
+    for (const milk::InputMenuItem &it : milk::inputMenu(devices, uid.UTF8String ?: "", name.UTF8String ?: "", access)) {
+        if (it.kind == K::Heading) continue;
+        if (it.kind == K::AccessOff) [menu addItem:[NSMenuItem separatorItem]];
+        NSMenuItem *mi = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:it.title.c_str()] ?: @""
+                                                    action:nil keyEquivalent:@""];
+        mi.enabled = it.enabled;
+        mi.tag = it.kind == K::Device ? 1 : it.kind == K::AccessOff ? 2 : 0;
+        if (it.kind == K::Device) mi.representedObject = [NSString stringWithUTF8String:it.uid.c_str()];
+        [menu addItem:mi];
+        if (it.checked) selected = mi;
+    }
+    [_listenPopup selectItem:selected ?: menu.itemArray.firstObject];
+}
+
+- (void)listenChanged:(NSPopUpButton *)sender {
+    NSMenuItem *item = sender.selectedItem;
+    if (item.tag == 2) {
+        [MVInputDevices.shared openPrivacySettings];
+        [self rebuildListenPopup];   // back to the current choice
+    } else if (item.tag == 1) {
+        MVSetIdleInput(item.representedObject, item.title);
+        if ([MVInputDevices.shared access] == milk::MicAccess::Unknown)
+            [MVInputDevices.shared requestAccess:^(milk::MicAccess) {}];
+    } else {
+        MVSetIdleInput(@"", @"");
+    }
+}
 
 - (void)commitFolder {
     NSString *path = [_folderField.stringValue stringByExpandingTildeInPath];
