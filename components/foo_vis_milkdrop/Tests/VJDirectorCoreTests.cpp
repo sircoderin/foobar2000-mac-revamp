@@ -2,6 +2,8 @@
 #include "../src/Core/VJDirectorCore.h"
 
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -484,20 +486,57 @@ void loadTimeAverage() {
 
 void punchLead() {
     g_context = "punch lead";
-    CHECK(std::abs(vj::punchHardCutLead(0.03) - 0.09) < 1e-12, "load lead plus the lead-in");
-    CHECK(std::abs(vj::punchHardCutLead(vj::kMaxHardCutLeadSeconds) - 0.31) < 1e-12, "on top of the capped load lead");
-    // Swept with the punch lead, the cut decision for bar 100 comes kPunchLeadInSeconds
-    // earlier, so decision + load + lead-in (the switch point) lands on the drop.
+    CHECK(std::abs(vj::punchHardCutLead(0.03, 0) - 0.09) < 1e-12, "load lead plus the lead-in");
+    CHECK(std::abs(vj::punchHardCutLead(0.03, kFrame) - (0.09 + kFrame)) < 1e-12, "plus one frame");
+    CHECK(std::abs(vj::punchHardCutLead(0.03, 0.5) - (0.09 + vj::kMaxFrameLeadSeconds)) < 1e-12, "frame part capped");
+    CHECK(std::abs(vj::punchHardCutLead(0.03, -1) - 0.09) < 1e-12, "negative frame counts as 0");
+    CHECK(std::abs(vj::punchHardCutLead(0.03, std::nan("")) - 0.09) < 1e-12, "NaN frame counts as 0");
+    CHECK(vj::kPunchLeadInSeconds < vj::kPunchSeconds, "switch point inside the punch");
+
+    // Swept at 60 fps with the punch lead, the cut decision for bar 100 comes so
+    // that decision + load + lead-in (the switch point) lies in (kick - frame, kick].
     vj::Director dir(testMap(), {}, true, 0);
-    const double load = 0.05, lead = vj::punchHardCutLead(load);
+    const double load = 0.05, lead = vj::punchHardCutLead(load, kFrame);
     std::vector<Event> ev = sweep(dir, 0, endFrame(), lead);
     const Event *big = firstWith(ev, vj::Reason::BiggestDrop);
     CHECK(big != nullptr && big->d.action == vj::Action::HardCut, "biggest drop still a hard cut");
     if (big) {
+        const double kick = 100 * kBar;
         const double switchAt = big->position + load + vj::kPunchLeadInSeconds;
-        CHECK(switchAt >= 100 * kBar - 1e-9 && switchAt < 100 * kBar + kFrame, "switch point on barStart(100)");
+        CHECK(switchAt > kick - kFrame - 1e-9 && switchAt <= kick + 1e-9, "switch point in (kick - frame, kick]");
     }
-    CHECK(vj::kPunchLeadInSeconds < vj::kPunchSeconds, "switch point inside the punch");
+}
+
+// The punch shader bakes its numbers in; every `const float kPunch*` added by
+// the projectM patch must equal the vj:: constant of the same name.
+void punchShaderConstants() {
+    g_context = "punch shader constants";
+    std::string here = __FILE__;
+    const std::string path = here.substr(0, here.find_last_of('/')) + "/../patches/projectm-4.1.8-soft-transitions.patch";
+    std::ifstream in(path);
+    CHECK(in.good(), "patch readable");
+    const std::pair<const char *, double> known[] = {
+        {"kPunchSeconds", vj::kPunchSeconds}, {"kPunchLeadInSeconds", vj::kPunchLeadInSeconds},
+        {"kPunchZoom", vj::kPunchZoom}, {"kPunchBrightness", vj::kPunchBrightness}, {"kPunchBlur", vj::kPunchBlur}};
+    const std::string prefix = "+const float ";
+    std::string line;
+    int found = 0;
+    while (std::getline(in, line)) {
+        if (line.compare(0, prefix.size() + 6, prefix + "kPunch") != 0) continue;
+        const size_t eq = line.find('=');
+        std::string name = line.substr(prefix.size(), eq == std::string::npos ? 0 : eq - prefix.size());
+        while (!name.empty() && name.back() == ' ') name.pop_back();
+        const double value = eq == std::string::npos ? std::nan("") : std::strtod(line.c_str() + eq + 1, nullptr);
+        bool matched = false;
+        for (const auto &k : known)
+            if (name == k.first) {
+                matched = true;
+                CHECK(std::abs(value - k.second) < 1e-6, (name + " matches vj::" + name).c_str());
+            }
+        CHECK(matched, (name + " has a vj:: constant").c_str());
+        found++;
+    }
+    CHECK_EQ(found, 4, "lead-in, zoom, brightness, blur in the shader");
 }
 
 } // namespace
@@ -531,6 +570,7 @@ int main() {
     repeats();
     manualChange();
     punchLead();
+    punchShaderConstants();
     status();
     emptyMap();
     loadTimeAverage();

@@ -302,6 +302,8 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     BOOL _loadingSync;             // inside projectm_load_preset_file on the main thread
     double _blendOverride;         // > 0: blend seconds for the load in progress (structure follower)
     BOOL _punchOverride;           // the load in progress is a drop: the punch transition (structure follower)
+    BOOL _hasPunch;                // projectM compiled the punch shader; without it drops are hard cuts
+    double _lastFollowTime;        // CACurrentMediaTime of the previous mv_followStructure (0: none yet)
     vj::LoadTimeAverage _loadTimes; // recent preset load times: the hard-cut lead
     BOOL _following;               // the follower's state as last seen by this view's frame
     MVFadeOverlay _fade;           // dim and flash; lives with _pm (same context)
@@ -401,6 +403,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _fade.destroy();
     projectm_destroy(_pm);
     _pm = NULL;
+    _hasPunch = NO;
     _pmWidth = _pmHeight = 0;
 }
 
@@ -772,6 +775,12 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         projectm_set_preset_switch_failed_event_callback(_pm, MVPresetSwitchFailed, (__bridge void *)self);
         projectm_set_preset_switch_requested_event_callback(_pm, MVPresetSwitchRequested, (__bridge void *)self);
         projectm_set_window_size(_pm, w, h);
+        _hasPunch = projectm_mv_has_punch_transition(_pm) ? YES : NO;
+        static BOOL loggedNoPunch = NO;
+        if (!_hasPunch && !loggedNoPunch && !g_mvShutDown.load()) {
+            loggedNoPunch = YES;
+            FB2K_console_formatter() << "[MilkDrop Visualizer] Drop punch shader unavailable; drops use a hard cut";
+        }
         _pmWidth = w;
         _pmHeight = h;
         if (!_fade.create() && !g_mvShutDown.load())
@@ -981,9 +990,14 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 - (void)mv_followStructure {
     if (_shutDown || g_mvShutDown.load()) return;
     MVStructureFollower *follower = [MVStructureFollower shared];
-    // Drops play the punch: asked early by the load time plus the punch lead-in, so
-    // the punch's switch point (not its start) lands on the drop.
-    const vj::Decision d = [follower updateWithHardCutLead:vj::punchHardCutLead(_loadTimes.seconds())];
+    // Drops play the punch: asked early by the load time, the punch lead-in and one
+    // frame, so the punch's switch point (not its start) lands on the drop. Without
+    // the punch shader drops are plain hard cuts with the plain load lead.
+    const double now = CACurrentMediaTime();
+    const double frameSeconds = _lastFollowTime > 0 ? now - _lastFollowTime : 0;
+    _lastFollowTime = now;
+    const double lead = _hasPunch ? vj::punchHardCutLead(_loadTimes.seconds(), frameSeconds) : _loadTimes.seconds();
+    const vj::Decision d = [follower updateWithHardCutLead:lead];
     const BOOL following = follower.following;
     if (following != _following) {
         _following = following;
@@ -1002,11 +1016,14 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     // preset of the current family. The shuffle and similar settings stay with
     // the timer and the keys.
     const int idx = d.newFamily ? _cycle->nextInOtherGroup() : _cycle->nextInSameGroup();
-    // A drop (HardCut) is a short punch transition rather than a bare cut.
-    const BOOL punch = d.action == vj::Action::HardCut;
-    _blendOverride = punch ? vj::kPunchSeconds : d.longBlend ? vj::kLongBlendSeconds : MVBlendSeconds();
+    // A drop (HardCut) is a short punch transition rather than a bare cut
+    // (a bare cut when the punch shader is unavailable).
+    const BOOL hardCut = d.action == vj::Action::HardCut;
+    const BOOL punch = hardCut && _hasPunch;
+    const BOOL smooth = !hardCut || punch;
+    _blendOverride = punch ? vj::kPunchSeconds : !smooth ? 0 : d.longBlend ? vj::kLongBlendSeconds : MVBlendSeconds();
     _punchOverride = punch;
-    [self mv_loadIndex:idx smooth:YES];
+    [self mv_loadIndex:idx smooth:smooth];
     _blendOverride = 0;
     _punchOverride = NO;
 }

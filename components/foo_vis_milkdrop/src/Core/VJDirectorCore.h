@@ -18,7 +18,8 @@
 //      family, unless a drop lies fewer than 8 bars ahead (that drop then
 //      starts the family).
 //   2. A drop whose bar start lies in (lastPosition, position + hardCutLead]:
-//      hard cut (the biggest drop says so). Resets the last-change bar.
+//      hard cut (the biggest drop says so; the view plays it as the drop
+//      punch, asking with punchHardCutLead). Resets the last-change bar.
 //   3. Intro or outro boundary on a 32-bar phrase, 8+ bars after the last
 //      change: long blend.
 //   4. Kick-stretch boundary on an 8-bar phrase, 8+ bars after the last
@@ -62,6 +63,7 @@ constexpr double kPunchLeadInSeconds = 0.06;      // old preset zooms out this l
 constexpr float kPunchZoom = 0.08f;               // old shrinks to 1 - this; new starts at 1 + this and eases to 1
 constexpr float kPunchBrightness = 0.15f;         // new starts at 1 + this brightness and eases to 1
 constexpr float kPunchBlur = 0.10f;               // radial blur peak at the switch point (fraction of the distance to the centre)
+constexpr double kMaxFrameLeadSeconds = 1.0 / 30; // the frame part of the punch lead never exceeds this (a stall or pause)
 
 // Change rules.
 constexpr int kMinBarsBetweenChanges = 8;
@@ -105,9 +107,15 @@ inline const char *reasonName(Reason r) {
 }
 
 // Lead to ask the director with when drops play the punch: the load lead
-// (LoadTimeAverage::seconds()) plus the punch lead-in, so the switch point,
-// not the start of the punch, lands on the drop's bar start.
-constexpr double punchHardCutLead(double loadLead) { return loadLead + kPunchLeadInSeconds; }
+// (LoadTimeAverage::seconds()), the punch lead-in, and the last measured frame
+// interval (clamped to [0, kMaxFrameLeadSeconds]; NaN counts as 0). The
+// director fires up to one frame late and the switch shows on the first frame
+// rendered after it, so the extra frame keeps the switch point in
+// (drop - one frame, drop] instead of after the drop.
+constexpr double punchHardCutLead(double loadLead, double frameSeconds) {
+    const double frame = !(frameSeconds > 0) ? 0.0 : frameSeconds < kMaxFrameLeadSeconds ? frameSeconds : kMaxFrameLeadSeconds;
+    return loadLead + kPunchLeadInSeconds + frame;
+}
 
 namespace director_detail {
 // Non-negative remainder.
@@ -148,7 +156,8 @@ public:
     }
 
     // At most one decision per call. hardCutLead: seconds a hard cut is
-    // issued ahead of its drop (the measured preset-load time).
+    // issued ahead of its drop (the view passes punchHardCutLead: load time,
+    // punch lead-in and one frame).
     Decision update(double position, double hardCutLead) {
         const bool jumped = position < lastPosition_ || position - lastPosition_ > kMaxFrameGapSeconds;
         if (jumped) noteSeek(position);
