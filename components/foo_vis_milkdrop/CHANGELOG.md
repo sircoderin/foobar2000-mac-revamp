@@ -7,7 +7,7 @@
 - **Debug overlay**: D shows "Timer: input device" and the source while the input drives.
 
 #### Technical
-- **Capture**: A Core Audio HAL input unit on the chosen device (by its unique ID), opened only while foobar2000 isn't playing and the visualizer is on screen; the I/O callback never allocates or blocks (`try_lock`); a device that dies is reopened once its ID resolves to a live device again (2 s retry).
+- **Capture**: A Core Audio HAL input unit on the chosen device (by its unique ID), opened only once foobar2000 has not been playing for 1 s (so track skips don't open it) and the visualizer is on screen; microphone access is re-checked when foobar2000 becomes active; the I/O callback never allocates or blocks (`try_lock`); a device that dies is reopened once its ID resolves to a live device again (2 s retry).
 - **Gate**: `InputSourceCore.h` decides the source, the render state (sound above -60 dBFS, 1 s grace, then the usual settle) and when to open the device.
 
 ## [1.1.1] - 2026-12-14

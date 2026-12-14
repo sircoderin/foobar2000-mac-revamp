@@ -6,7 +6,7 @@ Since 1.2.0 the visualizer can take its audio from a Core Audio input device (in
 
 macOS 14.2+ can record another process's output (Core Audio process taps, `CATapDescription`), which would make BlackHole unnecessary. It needs the system-audio-recording permission, and TCC reads the usage description for it from the host app's Info.plist (`NSAudioCaptureUsageDescription`). foobar2000 declares only `NSMicrophoneUsageDescription` ("Allow hosted plug-ins to record audio") and has the `com.apple.security.device.audio-input` entitlement. A component can't change the host's Info.plist, so the visualizer records through a microphone-type input, and other apps reach that input through a loopback device such as BlackHole fed by a Multi-Output Device.
 
-The microphone permission is asked through `AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio`, only while the status is not determined. A change made later in System Settings is not announced to the app, so the status is re-read at every open attempt and every time the Listen menu opens.
+The microphone permission is asked through `AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio`, only while the status is not determined. A change made later in System Settings is not announced to the app, so the status is re-read at every open attempt, every time the Listen menu opens, and whenever foobar2000 becomes the active app (`MVInputDevices` posts its change notification when the value changed, and the capture retries).
 
 ## Capture
 
@@ -23,6 +23,8 @@ The microphone permission is asked through `AVCaptureDevice requestAccessForMedi
 
 ## When the device is open
 
-`milk::shouldOpenInput`: a device is chosen and available, access is not denied, the view is the active renderer and can draw (visible, not miniaturised or occluded), and foobar2000 is not playing. Only the active view asks for the device and only it withdraws its own wish, so moving rendering between the panel and the window closes and reopens the device. With the setting at Nothing nothing touches `MVInputDevices` or `MVInputCapture` until the user opens the Listen menu or the Preferences page.
+The view wants the device (`milk::shouldWantInput`) when one is chosen, the view is the active renderer and can draw (visible, not miniaturised or occluded), and foobar2000 has not been playing for at least `kInputOpenDelaySeconds` (1 s). The delay matters: foobar2000 reports a stop before every manual track change, and opening on that stop would flash the microphone indicator on each skip. Availability and access are left to `MVInputCapture`, which checks both, logs each failure once and retries on the device notification. Only the active view asks for the device and only it withdraws its own wish, so moving rendering between the panel and the window closes and reopens the device. With the setting at Nothing nothing touches `MVInputDevices` or `MVInputCapture` until the user opens the Listen menu or the Preferences page.
+
+The input becomes the source only once it has sounded since it was opened (`milk::activity`); an open but silent input leaves the gate, the follower and the settle exactly as after a pause in 1.1.1.
 
 While the input drives, the view must ignore the follower: it still holds a director for the paused track (`following` stays YES), which would otherwise suppress the timer, the beat cuts and the slow-preset skip, and draw the follower's dim and flash.
