@@ -1030,7 +1030,9 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 
 // Main thread (outside a layer draw). Remembers the preset as slow, excludes it in every
 // view and moves on with a normal blend (counted as a manual change by the follower).
-// A locked preset stays on screen; it is skipped from the next change on.
+// A locked preset stays on screen; it is skipped from the next change on. While following,
+// a drop too close for the blend to finish before its cut replaces the preset instead
+// (the cut would force-finish the blend with a visible jump).
 - (void)mv_skipSlowPreset:(NSString *)path ms:(double)ms {
     if (_shutDown || g_mvShutDown.load() || !_cycle || _cycle->empty()) return;
     const int slowIdx = _cycle->indexOf(path.UTF8String ?: "");
@@ -1050,13 +1052,18 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     // Pick the next preset while the slow one is still current, as any change would.
     MVStructureFollower *follower = [MVStructureFollower shared];
     const BOOL following = follower.following;
-    const BOOL change = showing && !g_presetLocked;
+    const double dropLead = _hasPunch ? vj::punchHardCutLead(_loadTimes.seconds(), vj::kMaxFrameLeadSeconds)
+                                      : _loadTimes.seconds();
+    const BOOL deferToDrop =
+        following && milk::shouldDeferSlowSkip([follower secondsToNextDrop], MVBlendSeconds(), dropLead);
+    const BOOL change = showing && !g_presetLocked && !deferToDrop;
     int idx = change ? (following ? _cycle->nextInSameGroup() : _cycle->next()) : -1;
     MVAddSlowPreset([NSString stringWithUTF8String:rel.c_str()] ?: @"");   // posts the change: every view re-applies
     [self mv_applyExclusions];
     if (!g_mvShutDown.load())
         FB2K_console_formatter() << "[MilkDrop Visualizer] Skipping slow preset " << path.lastPathComponent.UTF8String
-                                 << " (" << [NSString stringWithFormat:@"%.1f", ms].UTF8String << " ms per frame)";
+                                 << " (" << [NSString stringWithFormat:@"%.1f", ms].UTF8String << " ms per frame)"
+                                 << (showing && !g_presetLocked && deferToDrop ? ", the next drop replaces it" : "");
     if (!change) return;
     if (idx < 0 || _cycle->isExcluded(idx)) idx = _cycle->current();
     if (idx < 0 || idx == slowIdx) return;   // nothing else usable: keep it
@@ -1262,11 +1269,21 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _missingTextures = r->missingTextures;
     _cycleFolders = {r->resolvedFolder, folder.UTF8String ?: ""};
     const size_t skipped = [self mv_applyExclusions];
-    const size_t missing = (size_t)std::count(_missingTextures.begin(), _missingTextures.end(), true);
-    if (skipped > 0 && missing > 0)
-        FB2K_console_formatter() << "[MilkDrop Visualizer] Skipping " << (unsigned)missing << " presets with missing textures";
-    if (skipped > missing)
-        FB2K_console_formatter() << "[MilkDrop Visualizer] Skipping " << (unsigned)(skipped - missing) << " slow presets";
+    if (skipped > 0) {
+        // A preset can be both slow and missing textures: count each reason over the
+        // presets actually excluded (the slow list is dropped when it would leave nothing).
+        std::vector<std::string> slowList;
+        for (NSString *rel in MVSlowPresets()) slowList.push_back(rel.UTF8String ?: "");
+        const std::vector<bool> slow = milk::slowFlags(*_scanPaths, _cycleFolders, slowList);
+        unsigned missing = 0, slowCount = 0;
+        for (size_t i = 0; i < _cycle->size(); i++) {
+            if (!_cycle->isExcluded((int)i)) continue;
+            if (i < _missingTextures.size() && _missingTextures[i]) missing++;
+            if (i < slow.size() && slow[i]) slowCount++;
+        }
+        FB2K_console_formatter() << "[MilkDrop Visualizer] Skipping " << (unsigned)skipped << " presets (" << missing
+                                 << " with missing textures, " << slowCount << " slow)";
+    }
     if (!r->features.empty()) _cycle->setFeatures(std::move(r->features), milk::kFeatureCount);
     _shuffle = MVShuffle();
     _cycle->setShuffle(_shuffle);

@@ -150,6 +150,12 @@ private:
     return _director->update(_lastPosition, lead);
 }
 
+- (double)secondsToNextDrop {
+    MV_ASSERT_MAIN_THREAD();
+    if (_shutDown || !_director) return -1;
+    return _director->status(_lastPosition).nextDropSeconds;
+}
+
 - (vj::Visual)visual {
     MV_ASSERT_MAIN_THREAD();
     if (_shutDown || !_director) return {};

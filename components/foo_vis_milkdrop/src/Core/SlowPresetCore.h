@@ -25,6 +25,7 @@ constexpr double kSlowWindowSeconds = 2.0;      // steady drawing averaged for a
 constexpr double kSlowBudgetMs = 12.0;          // average draw time over this is slow
 constexpr double kSlowSampleCapMs = 50.0;       // one frame counts at most this much (a stall is not a preset)
 constexpr double kSlowMaxFrameGapSeconds = 0.1; // steady time one frame adds at most (pauses, hidden view)
+constexpr double kSlowSkipDropMarginSeconds = 0.25; // a slow-preset skip this close to finishing before a drop's cut waits for the drop
 
 enum class DrawVerdict { Unknown, Fine, Slow };
 
@@ -161,6 +162,16 @@ inline size_t applyPresetExclusions(PresetCycle &cycle, const std::vector<bool> 
     const size_t n = cycle.setExcluded(combined);
     if (n > 0 || std::find(combined.begin(), combined.end(), true) == combined.end()) return n;
     return cycle.setExcluded(missing);
+}
+
+// While following the structure: whether a slow preset's skip should leave the
+// change to the next drop. The skip blends for blendSeconds; the drop's cut is
+// issued `lead` seconds early (punchHardCutLead) and force-finishes a running
+// blend, so a skip that would not end with margin to spare is cut off with a
+// visible jump. secondsToDrop < 0 (no drop ahead) never defers.
+inline bool shouldDeferSlowSkip(double secondsToDrop, double blendSeconds, double lead) {
+    if (!(secondsToDrop >= 0)) return false;
+    return secondsToDrop < std::max(0.0, blendSeconds) + std::max(0.0, lead) + kSlowSkipDropMarginSeconds;
 }
 
 } // namespace milk

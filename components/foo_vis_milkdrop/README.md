@@ -36,7 +36,7 @@ Presets already shown are remembered across restarts (`~/Library/foobar2000-v2/m
 When a track starts, the visualizer reads the whole file in the background (about a second or two) and maps its bars, kick, pauses, drops, texture changes, intro and outro. Preset changes then follow the music instead of the timer:
 
 - **Track start**: a long blend into a new top-level preset category (Fractal, Hypnotic and so on in cream-of-the-crop).
-- **Drops**: where the kick returns after a pause and a kick section of 16 or more bars starts, the preset changes with a short punch (a quick zoom and flash) that lands on the kick. Short kick teases do not count.
+- **Drops**: where the kick returns after a pause and a kick section of 16 or more bars starts, the preset changes with a short punch (a quick zoom and brightening) that lands on the kick. Short kick teases do not count.
 - **Long kick stretches**: changes on 8-bar phrase boundaries when the sound changes (leads, hats, acid lines, or the mix opening up), otherwise after a set number of bars; never sooner than 8 bars after the last change.
 - **Intro and outro**: calm, long blends on 32-bar boundaries only.
 - **Pauses** of 4 or more bars dim the picture gradually.
@@ -46,7 +46,7 @@ Settings, in Preferences → MilkDrop Visualizer:
 
 - **Follow the music's structure**: on by default. Off brings back the timer for every track.
 - **Pace**: Calmer, Default or Busier: at most 64, 32 or 16 bars between changes in long kick stretches.
-- **Flash on the biggest drop**: one short white flash on the track's biggest drop, at most once per track. It never flashes while macOS's "Dim flashing lights" (Accessibility → Display) is on.
+- **Flash on the biggest drop**: one short white flash on the track's biggest drop, at most once per track. It never flashes while macOS's "Dim flashing lights" (Accessibility → Display) is on; that setting does not turn off the drop punch.
 
 The timer (auto-advance, random extra, shuffle, similar presets, beat changes) still runs for internet radio and other streams of unknown length, files longer than 20 minutes (DJ mixes, live sets), tracks without a steady kick (ambient, jazz), and when a track can't be read. Its settings sit under "When the structure can't be followed:" in Preferences. L still blocks every automatic change, and → ← R still change presets by hand.
 

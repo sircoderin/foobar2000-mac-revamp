@@ -69,10 +69,13 @@ constexpr double kMaxFrameLeadSeconds = 1.0 / 30; // the frame part of the punch
 constexpr int kMinBarsBetweenChanges = 8;
 constexpr int kCapBars[3] = {64, 32, 16};          // by Pace: Calmer, Default, Busier
 constexpr int kTextureSnapBars = 8;                // texture changes land on this phrase grid
+static_assert(kTextureSnapBars == kPhraseBars, "textureSnapBar snaps to the analysis phrase grid");
 constexpr int kTextureWindowBars = 4;              // ... from at most this far away
 constexpr int kCapBoundaryBars = 16;
 constexpr int kIntroOutroBoundaryBars = 32;
 constexpr int kDropShadowBars = 8;                 // no boundary change fewer than this many bars before a drop
+static_assert(kTextureDropShadowBeforeBars == kDropShadowBars && kTextureDropShadowAfterBars == kMinBarsBetweenChanges,
+              "the analysis drops texture bars the director would hold");
 constexpr int kStatusPhraseBars = 16;              // status().phrasePos counts within this phrase
 
 // Overlay.
@@ -296,13 +299,12 @@ private:
         return -1;
     }
 
-    // A texture bar whose nearest 8-bar boundary (ties: the later) is b.
+    // A texture bar whose nearest 8-bar boundary (ties: the later) is b; the
+    // analysis checks texture bars at the same boundary (textureSnapBar).
     bool textureSnapsTo(int b) const {
         for (int t : map_.textureBars) {
             if (t - b > kTextureWindowBars || b - t > kTextureWindowBars) continue;
-            const int r = director_detail::mod(t - map_.phraseOffset, kTextureSnapBars);
-            const int nearest = 2 * r < kTextureSnapBars ? t - r : t - r + kTextureSnapBars;
-            if (nearest == b) return true;
+            if (textureSnapBar(t, map_.phraseOffset) == b) return true;
         }
         return false;
     }

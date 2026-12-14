@@ -413,8 +413,42 @@ void textureClearOfDrops() {
            join(map.textureBars).c_str());
     CHECK(dropBars(map) == std::vector<int>({83}), "the drop at 83");
     bool beforeDrop = false;
-    for (int b : map.textureBars) beforeDrop = beforeDrop || (b >= 83 - vj::kTextureDropClearBars && b <= 83);
-    CHECK(!beforeDrop, "no texture bar within kTextureDropClearBars before a drop");
+    for (int b : map.textureBars) {
+        const int s = vj::textureSnapBar(b, map.phraseOffset);
+        beforeDrop = beforeDrop || (s <= 83 && 83 - s < vj::kTextureDropShadowBeforeBars);
+    }
+    CHECK(!beforeDrop, "no texture bar snapping within kTextureDropShadowBeforeBars before a drop");
+}
+
+// Texture bars are judged at the boundary the director snaps them to.
+void textureSnapShadow() {
+    g_context = "texture snap shadow";
+    CHECK(vj::textureSnapBar(77, 0) == 80 && vj::textureSnapBar(76, 0) == 80 && vj::textureSnapBar(75, 0) == 72,
+          "snap: nearest boundary, ties to the later");
+    CHECK(vj::textureSnapBar(66, 3) == 67 && vj::textureSnapBar(71, 3) == 75 && vj::textureSnapBar(2, 7) == -1,
+          "snap with a phrase offset");
+    // Same grid the director plays: mirror of the director's rule.
+    bool agree = true;
+    for (int off = 0; off < 8; off++)
+        for (int t = -20; t < 200; t++) {
+            const int s = vj::textureSnapBar(t, off);
+            agree = agree && ((s - off) % 8 + 8) % 8 == 0 && s - t <= 4 && t - s < 4;
+        }
+    CHECK(agree, "snap lands on the grid, at most 4 later or 3 earlier");
+
+    vj::TrackMap map;
+    map.introEndBar = 0;
+    map.outroStartBar = 200;
+    map.phraseOffset = 0;
+    map.drops = {{87, 6.0}};
+    CHECK(vj::selectTextureBars({77}, map).empty(), "77 snaps to 80, 7 bars before the drop at 87: no texture");
+    CHECK(vj::selectTextureBars({77, 66}, map) == std::vector<int>({66}),
+          "a stronger dead candidate no longer suppresses a weaker live one within 16 bars");
+    CHECK(vj::selectTextureBars({90}, map).empty(), "90 snaps to 88, 1 bar after the drop: no texture");
+    CHECK(vj::selectTextureBars({100}, map) == std::vector<int>({100}), "100 snaps to 104, 17 bars after: kept");
+    CHECK(vj::selectTextureBars({100, 92}, map) == std::vector<int>({100}), "spacing among survivors still applies");
+    map.phraseOffset = 7;  // 77 snaps to 79, 8 bars before 87: clear
+    CHECK(vj::selectTextureBars({77}, map) == std::vector<int>({77}), "snapped 8 bars before a drop: kept");
 }
 
 // Pauses of 2 bars (24-25) and 8 bars (72-79); the bars after `louderBar` are
@@ -627,6 +661,7 @@ int main() {
     texture();
     textureBalance();
     textureClearOfDrops();
+    textureSnapShadow();
     dropStrength();
     offGridBoom();
     leadIn();

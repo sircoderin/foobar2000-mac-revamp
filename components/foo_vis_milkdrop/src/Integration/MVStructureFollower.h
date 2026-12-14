@@ -31,8 +31,13 @@ NS_ASSUME_NONNULL_BEGIN
 
 // Once per frame: reads the playback position (plus kPositionOffsetSeconds,
 // small backward jitter clamped) and asks the director. `lead`: seconds a
-// hard cut is issued ahead of its drop (the measured preset-load time).
+// drop's cut is issued ahead of the drop: the punch lead from
+// vj::punchHardCutLead (load time, punch lead-in, one frame), or the plain
+// load time when the punch shader is unavailable.
 - (vj::Decision)updateWithHardCutLead:(double)lead;
+// Seconds from the last update's position to the next drop; -1 when none or
+// not following.
+- (double)secondsToNextDrop;
 // Dim and flash for the position of the last update; zero when not following.
 - (vj::Visual)visual;
 // The user changed the preset by hand: the director restarts its spacing.

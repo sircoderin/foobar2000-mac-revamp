@@ -86,7 +86,9 @@ constexpr double kNoveltyPercentile = 0.85;
 constexpr double kTextureMinNovelty = 2.0; // absolute floor (z units, over the kick bars) for a texture peak
 constexpr int kTextureMinSpacingBars = 16; // at most one texture change per this many bars
 constexpr int kTextureEdgeBars = 2;        // no texture within this of a pause edge, intro end or outro start
-constexpr int kTextureDropClearBars = 8;   // no texture this many bars or fewer before a drop (the director holds changes there)
+constexpr int kTextureDropShadowBeforeBars = 8; // no texture whose snapped boundary is fewer than this many bars before a drop (director rule 5) ...
+constexpr int kTextureDropShadowAfterBars = 8;  // ... or fewer than this many bars after one (the director's minimum bars between changes)
+constexpr int kPhraseOffsetPasses = 4;     // texture selection and phrase offset re-run until they agree, at most this often
 constexpr int kPhraseBars = 8;
 constexpr int kMinBars = 32;
 constexpr double kMinConfidence = 0.1;
@@ -131,6 +133,56 @@ struct TrackMap {
         return barStarts[0] + bar * length;
     }
 };
+
+// The kPhraseBars boundary a texture bar lands on: the nearest one, ties to
+// the later. The director snaps with this too (Director::textureSnapsTo).
+inline int textureSnapBar(int bar, int phraseOffset) {
+    const int r = ((bar - phraseOffset) % kPhraseBars + kPhraseBars) % kPhraseBars;
+    return 2 * r < kPhraseBars ? bar - r : bar - r + kPhraseBars;
+}
+
+// Whether the director can play a texture change for `bar`: clear of the
+// intro end, outro start and pause edges, and its snapped boundary outside
+// the drop shadows (rule 5 before a drop, the minimum bars between changes
+// after one).
+inline bool textureBarCanFire(int bar, const TrackMap &map) {
+    if (bar < map.introEndBar + kTextureEdgeBars || bar > map.outroStartBar - kTextureEdgeBars) return false;
+    for (const Pause &p : map.pauses)
+        if (std::abs(bar - p.startBar) <= kTextureEdgeBars || std::abs(bar - (p.startBar + p.bars)) <= kTextureEdgeBars)
+            return false;
+    const int snapped = textureSnapBar(bar, map.phraseOffset);
+    for (const Drop &d : map.drops) {
+        if (d.bar >= snapped && d.bar - snapped < kTextureDropShadowBeforeBars) return false;
+        if (snapped >= d.bar && snapped - d.bar < kTextureDropShadowAfterBars) return false;
+    }
+    return true;
+}
+
+// Texture bars from candidates ordered strongest first: those that can fire
+// (map's drops, pauses, edges and phrase offset), at most one per
+// kTextureMinSpacingBars among them. Ascending; unsnapped.
+inline std::vector<int> selectTextureBars(const std::vector<int> &candidatesByStrength, const TrackMap &map) {
+    std::vector<int> bars;
+    for (int b : candidatesByStrength) {
+        if (!textureBarCanFire(b, map)) continue;
+        bool spaced = true;
+        for (int t : bars) spaced = spaced && std::abs(b - t) >= kTextureMinSpacingBars;
+        if (spaced) bars.push_back(b);
+    }
+    std::sort(bars.begin(), bars.end());
+    return bars;
+}
+
+// Phrase offset: where the most drops and texture bars land; ties -> the lowest.
+inline int phraseOffsetFor(const std::vector<Drop> &drops, const std::vector<int> &textureBars) {
+    int votes[kPhraseBars] = {};
+    for (const Drop &d : drops) votes[((d.bar % kPhraseBars) + kPhraseBars) % kPhraseBars]++;
+    for (int t : textureBars) votes[((t % kPhraseBars) + kPhraseBars) % kPhraseBars]++;
+    int offset = 0;
+    for (int o = 1; o < kPhraseBars; o++)
+        if (votes[o] > votes[offset]) offset = o;
+    return offset;
+}
 
 namespace analysis_detail {
 
@@ -722,22 +774,19 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
             novelty[b] > threshold)
             candidates.push_back(b);
     std::stable_sort(candidates.begin(), candidates.end(), [&](int a, int b) { return novelty[a] > novelty[b]; });
-    for (int b : candidates) {
-        bool ok = b >= map.introEndBar + kTextureEdgeBars && b <= map.outroStartBar - kTextureEdgeBars;
-        for (const Pause &p : map.pauses)
-            ok = ok && std::abs(b - p.startBar) > kTextureEdgeBars && std::abs(b - (p.startBar + p.bars)) > kTextureEdgeBars;
-        for (const Drop &d : map.drops) ok = ok && !(d.bar >= b && d.bar - b <= kTextureDropClearBars);
-        for (int t : map.textureBars) ok = ok && std::abs(b - t) >= kTextureMinSpacingBars;
-        if (ok) map.textureBars.push_back(b);
-    }
-    std::sort(map.textureBars.begin(), map.textureBars.end());
 
-    // Phrase offset: where the most drops and texture changes land; ties -> 0.
-    int votes[kPhraseBars] = {};
-    for (const Drop &d : map.drops) votes[d.bar % kPhraseBars]++;
-    for (int t : map.textureBars) votes[t % kPhraseBars]++;
-    for (int o = 1; o < kPhraseBars; o++)
-        if (votes[o] > votes[map.phraseOffset]) map.phraseOffset = o;
+    // Texture bars are checked at the phrase boundary the director snaps them
+    // to, so the selection depends on the phrase offset, which in turn counts
+    // the texture bars. Start from the drops alone and re-run until the two
+    // agree (or kPhraseOffsetPasses runs out; the offset used for the last
+    // selection is kept, so the director snaps with the same one).
+    map.phraseOffset = phraseOffsetFor(map.drops, {});
+    for (int pass = 0; pass < kPhraseOffsetPasses; pass++) {
+        map.textureBars = selectTextureBars(candidates, map);
+        const int offset = phraseOffsetFor(map.drops, map.textureBars);
+        if (offset == map.phraseOffset) break;
+        if (pass + 1 < kPhraseOffsetPasses) map.phraseOffset = offset;
+    }
 
     int kickBars = 0;
     for (int b = map.introEndBar; b < map.outroStartBar; b++) kickBars += map.kick[b];

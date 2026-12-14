@@ -4,13 +4,13 @@
 
 - **Drops**: Land as a short punch (quick zoom, blur and brightness settle) on the kick instead of a hard cut; the old preset is shown right up to the kick.
 - **Drop detection**: Drops follow kick sections of 16+ bars, so a short kick tease between pauses no longer triggers one.
-- **Texture changes**: Also found when the mix opens up under a steady kick (mids and highs pulled back).
-- **Slow presets**: Presets that stay too slow to draw are skipped and remembered; "Forget slow presets (N)" in Preferences brings them back, and D shows the draw time.
+- **Texture changes**: Also found when the mix opens up under a steady kick (mids and highs pulled back); a change that would land next to a drop no longer takes the place of one that can play.
+- **Slow presets**: Presets that stay too slow to draw are skipped and remembered (just before a drop, the drop replaces them); "Forget slow presets (N)" in Preferences brings them back, and D shows the draw time.
 - **M key**: Marks the playing position as a drop, for tuning the detection.
 
 #### Technical
 - **Punch**: New transition shader and `projectm_mv_set_next_transition_punch` / `projectm_mv_has_punch_transition` in `projectm-4.1.8-soft-transitions.patch`; the lead is the load lead plus 0.06 s plus one frame; falls back to the hard cut when the shader is missing.
-- **Analysis**: Kick sections (gaps of 1 bar allowed), balance features (low minus mid, low minus high) and a kick-bars-only novelty percentile; `pauseBefore` is the gap since the previous kick section.
+- **Analysis**: Kick sections (gaps of 1 bar allowed), balance features (low minus mid, low minus high) and a kick-bars-only novelty percentile; `pauseBefore` is the gap since the previous kick section; texture bars are checked at the 8-bar boundary the director snaps them to (`textureSnapBar`, shared) against 8 bars before and after each drop.
 - **Tools**: `Tools/track_map.sh --marks` compares marks with detected drops.
 
 ## [1.1.0] - 2026-12-13

@@ -86,12 +86,16 @@ mid, high and full-band levels. A bar has a kick when its kick-band level is wit
   minus high (so "the mix opens up", mids and highs pulled back under a steady kick, reads as a change; two
   Gaussian-tapered 8-bar windows either side of each bar), on kick bars only, above the 85th percentile of the curve
   over the kick bars only (`kNoveltyPercentile`; pause-straddling bars would inflate it) and an absolute floor of 2 z units, 16+ bars apart, not within 2 bars of a pause edge, the intro
-  end or the outro start, and not 8 bars or fewer before a drop (the director holds changes there). Only kick bars
+  end or the outro start, and judged at the 8-bar boundary the director snaps it to (`textureSnapBar`, shared with
+  the director): a boundary fewer than 8 bars before a drop (rule 5) or fewer than 8 bars after one (the minimum
+  spacing after the drop's change) could never fire, so such a candidate is dropped before the 16-bar spacing is
+  applied, and no dead bar uses up a slot. The snap depends on the phrase offset, which counts the texture bars, so
+  the selection starts from the drops' offset and re-runs until the two agree (at most 4 passes). Only kick bars
   count, both for the z-score (mean and spread over the kick bars) and inside the windows: over all bars, intros and
   breakdowns widen the spread so much that a 3-4 dB shift in the mix (mids pulled back under the kick, "the mix opens
   up") vanished, and pause edges read as changes. Tuning risk: the six features are correlated (a mid shift moves
   mid, full and low-mid), so a single band shift counts about twice; retune the floor with that in mind.
-- **Phrase offset**: the bar position mod 8 where the most drops and texture changes land.
+- **Phrase offset**: the bar position mod 8 where the most drops and texture changes land (ties: the lowest).
 - **Steady kick**: 32+ bars, tempo confidence 0.1+, an intro end before the outro start, and kick in at least half
   the bars between them. Otherwise the timer runs.
 
@@ -125,7 +129,7 @@ time.
 
 A drop does not hard cut. It starts a short transition (`kPunchSeconds`, 0.26 s) with a patched projectM transition
 shader (`patches/projectm-4.1.8-soft-transitions.patch`): the old preset zooms out and blurs radially up to the kick,
-then the new one starts slightly zoomed in and brighter and settles. The new preset is never visible after the kick.
+then the new one starts slightly zoomed in and brighter and settles. The new preset never appears later than the kick.
 The view picks it through `projectm_mv_set_next_transition_punch`; when the shader did not compile
 (`projectm_mv_has_punch_transition`), drops fall back to the hard cut, and the console says so. Lock (L) still blocks
 drops. The numbers (`kPunchZoom`, `kPunchBrightness`, `kPunchBlur`) are in `VJDirectorCore.h`.
@@ -144,6 +148,11 @@ symlink-resolved preset folder, because the folder scan returns resolved paths) 
 missing textures. If both lists together would exclude every preset, only the missing-texture list is applied.
 Sustained outside CPU or GPU load (a build, another heavy app) can push ordinary presets over the budget and mark them
 slow; "Forget slow presets (N)" in Preferences clears the list.
+
+While following, a slow preset is not skipped with a blend when the next drop is closer than the blend length plus
+the punch lead plus `kSlowSkipDropMarginSeconds` (0.25 s, `shouldDeferSlowSkip`): the drop's cut would force-finish
+that blend with a visible jump just before the kick. The preset is still recorded and excluded, and the drop replaces
+it.
 
 ## Drop marks
 

@@ -206,6 +206,14 @@ int main() {
         for (int i = 0; i < 2; i++) { int x = s.next(); stays = stays && x >= 3; }
         CHECK(stays, "similar stays in the new group until all shown");
 
+        // Hypnotic all excluded: no other group usable, so a change within Fractal
+        // instead of reloading the preset showing.
+        milk::PresetCycle x(fam, 5);
+        x.setExcluded({false, false, false, true, true, true});
+        x.setCurrent(0);
+        int same = x.nextInOtherGroup();
+        CHECK(same >= 1 && same <= 2 && x.current() == same, "no other usable group: another Fractal preset");
+
         std::vector<std::string> one = {"/p/A/1.milk", "/p/A/2.milk", "/p/B/1.milk"};
         milk::PresetCycle a(one, 3), b(one, 3);
         CHECK(a.groupCount() == 1, "single group");

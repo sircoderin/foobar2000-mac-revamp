@@ -198,7 +198,8 @@ struct PresetCycle {
 
     // Moves to a usable preset in a different group than the current one (a new family
     // for a new track). Prefers groups with unshown presets: random when shuffling,
-    // otherwise the next group in alphabetical order. One group: same as next().
+    // otherwise the next group in alphabetical order. One group: same as next(). No
+    // other usable group: same as nextInSameGroup().
     int nextInOtherGroup() {
         if (paths_.empty()) return -1;
         if (groupCount_ < 2) return next();
@@ -215,10 +216,8 @@ struct PresetCycle {
             for (int f = 0; f < (int)folders_.size() && idx < 0; f++)
                 if (groupOf_[f] == other && folderHasUnshown(f)) idx = pickInFolder(f);
         }
-        if (idx < 0) {
-            if (current_ >= 0 && !failed_[current_]) return current_;
-            return -1;
-        }
+        // No other group is usable: change within this one rather than reload the preset showing.
+        if (idx < 0) return nextInSameGroup();
         if (current_ >= 0) pushHistory(current_);
         current_ = idx;
         markShown(idx);

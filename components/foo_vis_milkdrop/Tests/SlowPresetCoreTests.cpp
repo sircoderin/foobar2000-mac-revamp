@@ -222,5 +222,17 @@ int main() {
         CHECK(q.setCurrent(2), "the excluded one is");
         CHECK_EQ(q.setExcluded({true, false, true}), 0, "excluded + failed leave nothing -> ignored");
     }
+    {
+        g_context = "defer skip before a drop";
+        const double lead = 0.12, blend = 2.7;
+        CHECK(!milk::shouldDeferSlowSkip(-1, blend, lead), "no drop ahead: skip now");
+        CHECK(milk::shouldDeferSlowSkip(0.5, blend, lead), "drop within the blend: defer");
+        CHECK(milk::shouldDeferSlowSkip(blend + lead + milk::kSlowSkipDropMarginSeconds - 0.01, blend, lead),
+              "drop just inside blend + lead + margin: defer");
+        CHECK(!milk::shouldDeferSlowSkip(blend + lead + milk::kSlowSkipDropMarginSeconds + 0.01, blend, lead),
+              "drop past blend + lead + margin: skip now");
+        CHECK(milk::shouldDeferSlowSkip(0, 0, 0), "drop now, cut transition: defer");
+        CHECK(!milk::shouldDeferSlowSkip(NAN, blend, lead), "NaN: skip now");
+    }
     TEST_MAIN_END();
 }
