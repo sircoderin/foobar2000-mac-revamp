@@ -80,6 +80,23 @@ void logLine(const std::string &text) {
     FB2K_console_formatter() << "[MilkDrop Visualizer] " << text.c_str();
 }
 
+// True when the uid resolves to a device whose IsAlive reads 1 (a reloaded driver may carry a new AudioObjectID).
+bool deviceIsAlive(NSString *uid) {
+    AudioObjectPropertyAddress translate = {kAudioHardwarePropertyTranslateUIDToDevice, kAudioObjectPropertyScopeGlobal,
+                                            kAudioObjectPropertyElementMain};
+    CFStringRef uidRef = (__bridge CFStringRef)uid;
+    AudioDeviceID device = kAudioObjectUnknown;
+    UInt32 size = sizeof(device);
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &translate, sizeof(uidRef), &uidRef, &size, &device) != noErr ||
+        device == kAudioObjectUnknown)
+        return false;
+    UInt32 alive = 0;
+    size = sizeof(alive);
+    const AudioObjectPropertyAddress address = {kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal,
+                                                kAudioObjectPropertyElementMain};
+    return AudioObjectGetPropertyData(device, &address, 0, nullptr, &size, &alive) == noErr && alive != 0;
+}
+
 const AudioObjectPropertyAddress kAliveAddress = {
     kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
 
@@ -94,8 +111,8 @@ const AudioObjectPropertyAddress kAliveAddress = {
     BOOL _accessRequestInFlight;
     BOOL _lastSounding;
     BOOL _notifyPending;
-    NSString *_deadUID;        // device that stopped being alive; not reopened until it disappears and returns
-    BOOL _deadSeenGone;
+    NSString *_deadUID;        // device that stopped being alive; reopened once its uid resolves to a live device
+    dispatch_source_t _deadTimer;   // 2 s retry while _deadUID is set (a returning device is not announced)
 
     NSString *_wantedUID;
     NSString *_wantedName;
@@ -136,6 +153,8 @@ const AudioObjectPropertyAddress kAliveAddress = {
 }
 
 - (void)dealloc {
+    _shutDown = YES;   // mv_close must not schedule a notification (weak reference to a deallocating object)
+    [self mv_clearDead];
     [self mv_close];
 }
 
@@ -144,7 +163,7 @@ const AudioObjectPropertyAddress kAliveAddress = {
 - (void)setWantedUID:(NSString *)uid name:(NSString *)name {
     if (_shutDown || g_mvShutDown.load()) return;
     NSString *newUID = uid.length ? [uid copy] : nil;
-    if (![newUID isEqualToString:_deadUID ?: @""] ) { _deadUID = nil; _deadSeenGone = NO; }
+    if (![newUID isEqualToString:_deadUID ?: @""]) [self mv_clearDead];
     _wantedUID = newUID;
     _wantedName = name.length ? [name copy] : nil;
     [self mv_reconcile];
@@ -172,6 +191,7 @@ const AudioObjectPropertyAddress kAliveAddress = {
     if (_shutDown) return;
     _shutDown = YES;
     self.onStateChange = nil;
+    [self mv_clearDead];
     if (_devicesObserver) {
         [[NSNotificationCenter defaultCenter] removeObserver:_devicesObserver];
         _devicesObserver = nil;
@@ -199,25 +219,20 @@ const AudioObjectPropertyAddress kAliveAddress = {
     if (_shutDown || g_mvShutDown.load()) return;
 
     if (!_wantedUID) {   // nothing wanted: touch nothing else (not even MVInputDevices)
-        _deadUID = nil;
+        [self mv_clearDead];
         [self mv_close];
         return;
     }
     MVInputDevices *devices = [MVInputDevices shared];
 
     if (_deadUID) {
-        if ([_deadUID isEqualToString:_wantedUID]) {
-            const BOOL available = [devices isAvailable:_wantedUID];
-            if (!available) _deadSeenGone = YES;
-            if (!(available && _deadSeenGone)) {
-                if (!available)
-                    [self mv_logOnce:@"unavailable" uid:_wantedUID
-                                text:[NSString stringWithFormat:@"Input device unavailable: %@", [self mv_displayName]]];
-                return;   // stays closed until the device list shows it gone and back
-            }
+        if ([_deadUID isEqualToString:_wantedUID] && !deviceIsAlive(_wantedUID)) {
+            [self mv_logOnce:@"unavailable" uid:_wantedUID
+                        text:[NSString stringWithFormat:@"Input device unavailable: %@", [self mv_displayName]]];
+            return;   // stays closed; the retry timer or a device-list change tries again
         }
-        _deadUID = nil;
-        _deadSeenGone = NO;
+        if (![_deadUID isEqualToString:_wantedUID]) [self mv_clearDead];   // another device is wanted
+        // else the dead device is alive again: try to open it; the dead state (and its retry) ends on success
     }
 
     if (_open && [_openUID isEqualToString:_wantedUID]) {
@@ -262,6 +277,27 @@ const AudioObjectPropertyAddress kAliveAddress = {
             break;
     }
     [self mv_openUID:uid name:name];
+}
+
+// A device that stopped being alive may return without any announcement (driver reload, same uid and name):
+// retry every 2 s while it is still wanted. Main thread.
+- (void)mv_markDead:(NSString *)uid {
+    [self mv_clearDead];
+    _deadUID = [uid copy];
+    __weak MVInputCapture *weakSelf = self;
+    _deadTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(_deadTimer, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), 2 * NSEC_PER_SEC,
+                              100 * NSEC_PER_MSEC);
+    dispatch_source_set_event_handler(_deadTimer, ^{ [weakSelf mv_reconcile]; });
+    dispatch_resume(_deadTimer);
+}
+
+- (void)mv_clearDead {
+    if (_deadTimer) {
+        dispatch_source_cancel(_deadTimer);
+        _deadTimer = nil;
+    }
+    _deadUID = nil;
 }
 
 // Tells the owner about a state change on a later main-queue turn, coalesced, never from inside a transition
@@ -381,6 +417,7 @@ const AudioObjectPropertyAddress kAliveAddress = {
     _openName = [name copy];
     _open = YES;
     _lastSounding = NO;
+    [self mv_clearDead];
 
     __weak MVInputCapture *weakSelf = self;
     const AudioObjectID watched = device;
@@ -397,7 +434,7 @@ const AudioObjectPropertyAddress kAliveAddress = {
     [self mv_notify];
 }
 
-// Stops and disposes the unit; clears the buffer and the sound clock. Calls onStateChange if `open` changed.
+// Stops and disposes the unit; clears the buffer and the sound clock. Schedules onStateChange (mv_notify) if `open` changed.
 - (void)mv_close {
     if (_timer) {
         dispatch_source_cancel(_timer);
@@ -445,8 +482,7 @@ const AudioObjectPropertyAddress kAliveAddress = {
     if (AudioObjectGetPropertyData(device, &kAliveAddress, 0, nullptr, &size, &alive) == noErr && alive) return;
     NSString *uid = _openUID;
     NSString *name = _openName;
-    _deadUID = [uid copy];   // not reopened until the device list shows it gone and back
-    _deadSeenGone = NO;
+    [self mv_markDead:uid];
     [self mv_close];
     [self mv_logOnce:@"unavailable" uid:uid text:[NSString stringWithFormat:@"Input device unavailable: %@", name]];
 }
