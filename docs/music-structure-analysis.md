@@ -78,7 +78,7 @@ mid, high and full-band levels. A bar has a kick when its kick-band level is wit
   one is discarded, unless it is 3+ dB stronger, when it takes that slot; the intro-end drop is never replaced.
   `pauseBefore` is the gap (no-kick bars) between the previous kick section and this one.
 - **Known limits**: Constellar's kick return at 6:05 is still detected as a drop (the section after it is long enough),
-  and Signal Being has no drop at 3:00 (the kick there does not start a qualifying section).
+  and Signal Being has no drop at 3:00 (cause not yet checked).
 - **Drop strength**: full-band dB of the 2 bars after minus the 2 bars before. The "before" level is floored at the
   10th percentile of the non-silent no-kick bars, so a silent intro does not give its drop a jump from the dB floor.
 - **Biggest drop**: the strongest; drops within 0.5 dB of it tie, and the longer pause before wins.
