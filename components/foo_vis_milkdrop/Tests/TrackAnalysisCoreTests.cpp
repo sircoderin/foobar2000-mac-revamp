@@ -341,6 +341,40 @@ void texture() {
     CHECK(std::is_sorted(map.textureBars.begin(), map.textureBars.end()), "texture bars ascending");
 }
 
+// "The mix opens up": from bar 64 the hats (all of the mid and high bands)
+// play 4 dB quieter while kick and bass stay, so only the balance between
+// the low band and the mid/high bands shifts. A quiet intro (bars 0-15, 30 dB
+// down) and a 1-bar kick break every 16 bars widen the spread of the band
+// levels over the whole track, as real intros and breakdowns do. The same
+// track without the shift has no texture change at all.
+void textureBalance() {
+    g_context = "texture balance";
+    SynthSpec spec;
+    spec.bars = 160;
+    for (int b = 27; b < 150; b += 16) spec.kickOff.push_back({b, 1});
+    std::vector<double> downbeats;
+    const std::vector<float> full = synthesize(spec, &downbeats);
+    SynthSpec hatsOnly = spec;
+    hatsOnly.kick = false;
+    const std::vector<float> hats = synthesize(hatsOnly, nullptr);  // same seed: the same hats
+    const size_t from = (size_t)std::lround(downbeats[64] * spec.sampleRate);
+    const float gain = (float)std::pow(10.0, -4.0 / 20.0);
+    std::vector<float> audio = full;
+    for (size_t i = from; i < audio.size() && i < hats.size(); i++) audio[i] = full[i] - hats[i] + gain * hats[i];
+    std::vector<float> steadyAudio = full;
+    scaleBars(audio, spec.sampleRate, downbeats, 0, 16, 0.03f);
+    scaleBars(steadyAudio, spec.sampleRate, downbeats, 0, 16, 0.03f);
+    vj::TrackMap map = analyze(audio, spec.sampleRate);
+    printf("  texture balance: texture bars {%s}\n", join(map.textureBars).c_str());
+    bool near64 = false;
+    for (int b : map.textureBars) near64 = near64 || std::abs(b - 64) <= 4;
+    CHECK(near64, "mids and highs 4 dB down at bar 64: a texture bar within 4 of bar 64");
+
+    vj::TrackMap steady = analyze(steadyAudio, spec.sampleRate);
+    printf("  texture balance: steady track texture bars {%s}\n", join(steady.textureBars).c_str());
+    CHECK(steady.textureBars.empty(), "a steady track has no texture change");
+}
+
 // Pauses of 2 bars (24-25) and 8 bars (72-79); the bars after `louderBar` are
 // played 6 dB louder.
 vj::TrackMap dropTrack(int louderBar) {
@@ -549,6 +583,7 @@ int main() {
     sectionEdges();
     dropSpacing();
     texture();
+    textureBalance();
     dropStrength();
     offGridBoom();
     leadIn();

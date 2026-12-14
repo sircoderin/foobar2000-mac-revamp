@@ -83,8 +83,8 @@ constexpr int kNoveltyHalfWidthBars = 8;
 constexpr double kNoveltySigmaBars = 4;    // Gaussian taper of the novelty kernel, so the peak sits on the change
 constexpr double kNoveltyMinStdDb = 1;     // z-score floor: a level that barely moves is not amplified into noise
 constexpr double kNoveltyPercentile = 0.85;
-constexpr double kTextureMinNovelty = 0.5; // absolute floor (z units) for a texture peak
-constexpr int kTextureMinSpacingBars = 4;
+constexpr double kTextureMinNovelty = 2.0; // absolute floor (z units, over the kick bars) for a texture peak
+constexpr int kTextureMinSpacingBars = 16; // at most one texture change per this many bars
 constexpr int kTextureEdgeBars = 2;        // no texture within this of a pause edge, intro end or outro start
 constexpr int kPhraseBars = 8;
 constexpr int kMinBars = 32;
@@ -667,14 +667,28 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
     map.biggestDrop = biggestDrop(map.drops, pauseBefore);
 
     // Texture changes: peaks of a Gaussian-tapered novelty curve over the
-    // z-scored band levels.
-    std::vector<std::vector<double>> feat = {low, mid, high, full};
+    // band levels and the balance between them (low - mid and low - high, so
+    // "the mix opens up", mids and highs pulled back under a steady kick,
+    // reads as a change). Only kick bars count: each feature is z-scored by
+    // its mean and spread over the kick bars, and each side of the kernel
+    // averages the kick bars only, so intros, breakdowns and 1-bar breaks
+    // neither widen the spread (which would hide a 3-4 dB shift) nor read as
+    // changes themselves. Without kick bars, every bar counts.
+    std::vector<uint8_t> counts(map.kick);
+    if (std::find(counts.begin(), counts.end(), 1) == counts.end()) counts.assign(n, 1);
+    std::vector<std::vector<double>> feat = {low, mid, high, full, std::vector<double>(n), std::vector<double>(n)};
+    for (int b = 0; b < n; b++) {
+        feat[4][b] = low[b] - mid[b];
+        feat[5][b] = low[b] - high[b];
+    }
     for (auto &v : feat) {
-        double mean = 0, var = 0;
-        for (double d : v) mean += d;
-        mean /= n;
-        for (double d : v) var += (d - mean) * (d - mean);
-        double sd = std::max(kNoveltyMinStdDb, std::sqrt(var / n));
+        double mean = 0, var = 0, m = 0;
+        for (int b = 0; b < n; b++)
+            if (counts[b]) { mean += v[b]; m++; }
+        mean /= m;
+        for (int b = 0; b < n; b++)
+            if (counts[b]) var += (v[b] - mean) * (v[b] - mean);
+        double sd = std::max(kNoveltyMinStdDb, std::sqrt(var / m));
         for (double &d : v) d = (d - mean) / sd;
     }
     std::vector<double> novelty(n, 0.0);
@@ -684,11 +698,13 @@ inline TrackMap analyzeTrack(const float *mono, size_t frames, double sampleRate
             double l = 0, lw = 0, r = 0, rw = 0;
             for (int k = 0; k < kNoveltyHalfWidthBars; k++) {
                 double w = std::exp(-0.5 * (k + 0.5) * (k + 0.5) / (kNoveltySigmaBars * kNoveltySigmaBars));
-                if (b - 1 - k >= 0) { l += w * v[b - 1 - k]; lw += w; }
-                if (b + k < n) { r += w * v[b + k]; rw += w; }
+                if (b - 1 - k >= 0 && counts[b - 1 - k]) { l += w * v[b - 1 - k]; lw += w; }
+                if (b + k < n && counts[b + k]) { r += w * v[b + k]; rw += w; }
             }
-            double d = r / rw - l / lw;
-            dist += d * d;
+            if (lw > 0 && rw > 0) {
+                double d = r / rw - l / lw;
+                dist += d * d;
+            }
         }
         novelty[b] = std::sqrt(dist);
     }
