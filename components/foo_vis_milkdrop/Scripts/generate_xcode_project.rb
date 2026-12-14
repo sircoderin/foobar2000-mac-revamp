@@ -52,7 +52,13 @@ uuid_zlib = generate_uuid
 uuid_zlib_ref = generate_uuid
 uuid_frameworks_group = generate_uuid
 uuid_opengl_framework = generate_uuid
+uuid_coreaudio_framework = generate_uuid
+uuid_audiotoolbox_framework = generate_uuid
+uuid_avfoundation_framework = generate_uuid
 uuid_opengl_framework_ref = generate_uuid
+uuid_coreaudio_framework_ref = generate_uuid
+uuid_audiotoolbox_framework_ref = generate_uuid
+uuid_avfoundation_framework_ref = generate_uuid
 
 # Bundled libprojectM (built by Scripts/build_projectm.sh), copied into Contents/Frameworks.
 # projectM is built for the host architecture only, so the target is too (ARCHS = NATIVE_ARCH_ACTUAL).
@@ -129,6 +135,9 @@ pbxproj_content += "\t\t#{uuid_sqlite_lib} /* libsqlite3.tbd in Frameworks */ = 
 pbxproj_content += "\t\t#{uuid_compression_lib} /* libcompression.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_compression_lib_ref} /* libcompression.tbd */; };\n"
 pbxproj_content += "\t\t#{uuid_zlib} /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_zlib_ref} /* libz.tbd */; };\n"
 pbxproj_content += "\t\t#{uuid_opengl_framework} /* OpenGL.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_opengl_framework_ref} /* OpenGL.framework */; };\n"
+pbxproj_content += "\t\t#{uuid_coreaudio_framework} /* CoreAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_coreaudio_framework_ref} /* CoreAudio.framework */; };\n"
+pbxproj_content += "\t\t#{uuid_audiotoolbox_framework} /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_audiotoolbox_framework_ref} /* AudioToolbox.framework */; };\n"
+pbxproj_content += "\t\t#{uuid_avfoundation_framework} /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_avfoundation_framework_ref} /* AVFoundation.framework */; };\n"
 pbxproj_content += "\t\t#{uuid_projectm_dylib_copy} /* libprojectM-4.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_projectm_dylib_ref} /* libprojectM-4.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };\n"
 
 pbxproj_content += "\t\t#{uuid_sdk_lib} /* libfoobar2000_SDK.a in Frameworks */ = {isa = PBXBuildFile; fileRef = #{uuid_sdk_lib_ref} /* libfoobar2000_SDK.a */; };\n"
@@ -173,6 +182,9 @@ pbxproj_content += "\t\t#{uuid_sqlite_lib_ref} /* libsqlite3.tbd */ = {isa = PBX
 pbxproj_content += "\t\t#{uuid_compression_lib_ref} /* libcompression.tbd */ = {isa = PBXFileReference; lastKnownFileType = \"sourcecode.text-based-dylib-definition\"; name = libcompression.tbd; path = usr/lib/libcompression.tbd; sourceTree = SDKROOT; };\n"
 pbxproj_content += "\t\t#{uuid_zlib_ref} /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = \"sourcecode.text-based-dylib-definition\"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };\n"
 pbxproj_content += "\t\t#{uuid_opengl_framework_ref} /* OpenGL.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = OpenGL.framework; path = System/Library/Frameworks/OpenGL.framework; sourceTree = SDKROOT; };\n"
+pbxproj_content += "\t\t#{uuid_coreaudio_framework_ref} /* CoreAudio.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreAudio.framework; path = System/Library/Frameworks/CoreAudio.framework; sourceTree = SDKROOT; };\n"
+pbxproj_content += "\t\t#{uuid_audiotoolbox_framework_ref} /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };\n"
+pbxproj_content += "\t\t#{uuid_avfoundation_framework_ref} /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };\n"
 pbxproj_content += "\t\t#{uuid_projectm_dylib_ref} /* libprojectM-4.dylib */ = {isa = PBXFileReference; lastKnownFileType = \"compiled.mach-o.dylib\"; name = \"libprojectM-4.dylib\"; path = \"third_party/install/lib/libprojectM-4.dylib\"; sourceTree = SOURCE_ROOT; };\n"
 
 pbxproj_content += "\t\t#{uuid_sdk_lib_ref} /* libfoobar2000_SDK.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libfoobar2000_SDK.a; path = \"#{SDK_PATH}/foobar2000/SDK/build/Release/libfoobar2000_SDK.a\"; sourceTree = \"<group>\"; };\n"
@@ -196,6 +208,9 @@ pbxproj_content += <<~PBXPROJ
 				#{uuid_compression_lib} /* libcompression.tbd in Frameworks */,
 				#{uuid_zlib} /* libz.tbd in Frameworks */,
 				#{uuid_opengl_framework} /* OpenGL.framework in Frameworks */,
+				#{uuid_coreaudio_framework} /* CoreAudio.framework in Frameworks */,
+				#{uuid_audiotoolbox_framework} /* AudioToolbox.framework in Frameworks */,
+				#{uuid_avfoundation_framework} /* AVFoundation.framework in Frameworks */,
 				#{uuid_sdk_lib} /* libfoobar2000_SDK.a in Frameworks */,
 				#{uuid_helpers_lib} /* libfoobar2000_SDK_helpers.a in Frameworks */,
 				#{uuid_component_client_lib} /* libfoobar2000_component_client.a in Frameworks */,
@@ -308,6 +323,9 @@ pbxproj_content += <<~PBXPROJ
 				#{uuid_compression_lib_ref} /* libcompression.tbd */,
 				#{uuid_zlib_ref} /* libz.tbd */,
 				#{uuid_opengl_framework_ref} /* OpenGL.framework */,
+				#{uuid_coreaudio_framework_ref} /* CoreAudio.framework */,
+				#{uuid_audiotoolbox_framework_ref} /* AudioToolbox.framework */,
+				#{uuid_avfoundation_framework_ref} /* AVFoundation.framework */,
 				#{uuid_projectm_dylib_ref} /* libprojectM-4.dylib */,
 				#{uuid_sdk_lib_ref} /* libfoobar2000_SDK.a */,
 				#{uuid_helpers_lib_ref} /* libfoobar2000_SDK_helpers.a */,

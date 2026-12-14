@@ -28,6 +28,8 @@ const char *const kFollow       = "follow_structure";     // bool as int
 const char *const kPace         = "pace";                 // int: 0 calmer, 1 default, 2 busier
 const char *const kFlashDrop    = "flash_biggest_drop";   // bool as int
 const char *const kSlowPresets  = "slow_presets";         // string: relative paths, one per line
+const char *const kIdleInputUid  = "idle_input_uid";      // string, "" = Nothing
+const char *const kIdleInputName = "idle_input_name";     // string: last known device name
 
 const double kDefaultAutoAdvance = milk::kAutoAdvanceDefaultSeconds;
 
@@ -296,3 +298,17 @@ NSString *MVShownFilePath(void) {
     return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/foobar2000-v2/milkdrop-shown.bin"];
 }
 
+NSString *MVIdleInputUID(void) { return getString(kIdleInputUid); }
+
+NSString *MVIdleInputName(void) { return getString(kIdleInputName); }
+
+void MVSetIdleInput(NSString *uid, NSString *name) {
+    uid = uid ?: @"";
+    name = name ?: @"";
+    if (uid.length > 0 && name.length == 0) name = uid;   // a stored name is never empty
+    const BOOL uidChanged = ![uid isEqualToString:getString(kIdleInputUid)];
+    if (name.length > 0 && ![name isEqualToString:getString(kIdleInputName)]) setString(kIdleInputName, name);
+    if (!uidChanged) return;
+    setString(kIdleInputUid, uid);
+    postChange();
+}

@@ -70,6 +70,14 @@ BOOL MVAddSlowPreset(NSString *relPath);
 // Clears the list and posts the change (nothing when it is already empty).
 void MVForgetSlowPresets(void);
 
+// Input device to listen to while foobar2000 isn't playing: its Core Audio UID (@"" = Nothing,
+// the default) and its last known name (shown when the device is unplugged).
+NSString *MVIdleInputUID(void);
+NSString *MVIdleInputName(void);
+// Posts the change only when the uid changes. A non-empty uid with an empty name stores the uid as
+// the name; an empty uid keeps the old name.
+void MVSetIdleInput(NSString *uid, NSString *name);
+
 // ~/Library/foobar2000-v2/milkdrop-shown.bin (presets already shown, kept across restarts). Pure path; any thread.
 NSString *MVShownFilePath(void);
 
