@@ -278,6 +278,105 @@ static const double kMVMaxAdvance = 300.0;
     [self rebuildListenPopup];   // back to the current choice (and the access item's case)
 }
 
+- (void)commitFolder {
+    NSString *path = [_folderField.stringValue stringByExpandingTildeInPath];
+    if (path.length) MVSetPresetFolder(path);
+    [self refreshForce:YES];
+}
+
+- (void)commitSeconds {
+    double v = _secondsField.doubleValue;
+    v = MIN(MAX(round(v), kMVMinAdvance), kMVMaxAdvance);
+    MVSetAutoAdvanceSeconds(v);
+    [self refreshForce:YES];
+}
+
+- (void)commitRand {
+    MVSetAutoAdvanceRandomSeconds(round(_randField.doubleValue));   // clamped to 0-30 by the setter
+    [self refreshForce:YES];
+}
+
+- (void)randCommitted:(id)sender { [self commitRand]; }
+
+- (void)randStepperChanged:(id)sender {
+    MVSetAutoAdvanceRandomSeconds(_randStepper.doubleValue);
+    [self refreshForce:YES];
+}
+
+- (void)commitBlend {
+    MVSetBlendSeconds(round(_blendField.doubleValue * 10.0) / 10.0);   // clamped to 1-10 by the setter
+    [self refreshForce:YES];
+}
+
+- (void)controlTextDidEndEditing:(NSNotification *)obj {
+    if (obj.object == _folderField) [self commitFolder];
+    else if (obj.object == _secondsField) [self commitSeconds];
+    else if (obj.object == _blendField) [self commitBlend];
+    else if (obj.object == _randField) [self commitRand];
+}
+
+- (void)blendCommitted:(id)sender { [self commitBlend]; }
+
+- (void)blendStepperChanged:(id)sender {
+    MVSetBlendSeconds(_blendStepper.doubleValue);
+    [self refreshForce:YES];
+}
+
+- (void)followChanged:(id)sender {
+    MVSetFollowStructure(_followCheck.state == NSControlStateValueOn);
+    [self refresh];
+}
+
+- (void)paceChanged:(id)sender {
+    MVSetPace(_pacePopup.indexOfSelectedItem);
+}
+
+- (void)flashChanged:(id)sender {
+    MVSetFlashBiggestDrop(_flashCheck.state == NSControlStateValueOn);
+}
+
+- (void)beatChanged:(id)sender {
+    MVSetChangeOnBeat(_beatCheck.state == NSControlStateValueOn);
+}
+
+- (void)forgetSlow:(id)sender {
+    MVForgetSlowPresets();   // posts the change: the views re-apply their exclusions
+    [self refresh];
+}
+
+- (void)folderCommitted:(id)sender { [self commitFolder]; }
+- (void)secondsCommitted:(id)sender { [self commitSeconds]; }
+
+- (void)stepperChanged:(id)sender {
+    MVSetAutoAdvanceSeconds(_stepper.doubleValue);
+    [self refresh];
+}
+
+- (void)shuffleChanged:(id)sender {
+    MVSetShuffle(_shuffleCheck.state == NSControlStateValueOn);
+}
+
+- (void)similarChanged:(id)sender {
+    MVSetSimilarPresets(_similarCheck.state == NSControlStateValueOn);
+    [self refresh];
+}
+
+- (void)similarByChanged:(id)sender {
+    MVSetSimilarBy(_similarByPopup.indexOfSelectedItem == 1 ? MVSimilarBySettings : MVSimilarByFolder);
+}
+
+- (void)chooseFolder:(id)sender {
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.canChooseDirectories = YES;
+    panel.canChooseFiles = NO;
+    panel.allowsMultipleSelection = NO;
+    panel.directoryURL = [NSURL fileURLWithPath:MVPresetFolder()];
+    if ([panel runModal] == NSModalResponseOK && panel.URL.path.length) {
+        MVSetPresetFolder(panel.URL.path);
+        [self refresh];
+    }
+}
+
 @end
 
 namespace {

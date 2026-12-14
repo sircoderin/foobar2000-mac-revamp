@@ -693,6 +693,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 // Rebuilt each time the menu opens: access can change in System Settings without a notice.
 - (void)menuNeedsUpdate:(NSMenu *)menu {
     if (menu != _listenButton.menu) return;
+    [self mv_refreshListenTitle];
     NSString *title = [_listenButton itemAtIndex:0].title;
     [menu removeAllItems];
     menu.autoenablesItems = NO;
