@@ -376,6 +376,26 @@ void shortIntro() {
     CHECK(big && !big->d.newFamily, "later drops keep the family");
 }
 
+// The first drop is after the intro end (a tease before it): with no track
+// start announced, the first drop starts the family, later drops do not.
+void firstDropAfterIntroEnd() {
+    g_context = "first drop after the intro end";
+    vj::TrackMap m = testMap(false);
+    m.introEndBar = 13;
+    for (int b = 13; b < 16; b++) m.kick[b] = 1;
+    m.pauses = {};
+    m.drops = {{76, 6.0}, {120, 9.0}};
+    m.biggestDrop = 1;
+    vj::Director dir(m, {}, false, 0);
+    std::vector<Event> cuts;
+    for (const Event &e : sweep(dir, 0, endFrame()))
+        if (e.d.action == vj::Action::HardCut) cuts.push_back(e);
+    CHECK_EQ(cuts.size(), 2, "two cuts");
+    if (cuts.size() != 2) return;
+    CHECK(cuts[0].d.bar == 76 && cuts[0].d.newFamily, "the bar-76 cut starts the family");
+    CHECK(cuts[1].d.bar == 120 && !cuts[1].d.newFamily, "the later drop keeps the family");
+}
+
 void repeats() {
     g_context = "repeats (review focus 4)";
     vj::Director dir(testMap(), {}, true, 0);
@@ -487,6 +507,7 @@ int main() {
     flashOnce();
     frameGap();
     shortIntro();
+    firstDropAfterIntroEnd();
     repeats();
     manualChange();
     status();

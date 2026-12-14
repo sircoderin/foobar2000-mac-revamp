@@ -166,7 +166,9 @@ public:
                 flashAt_ = at;
                 flashArmed_ = true;
             }
-            const bool family = (int)i == familyDrop_ || (!announce_ && map_.drops[i].bar == map_.introEndBar);
+            // The first drop (the analysis's protected intro-end drop) starts
+            // the family when no track start was announced.
+            const bool family = (int)i == familyDrop_ || (!announce_ && i == 0);
             lastChangeBar_ = map_.drops[i].bar;
             return note(make(Action::HardCut, biggest ? Reason::BiggestDrop : Reason::Drop, map_.drops[i].bar, family));
         }

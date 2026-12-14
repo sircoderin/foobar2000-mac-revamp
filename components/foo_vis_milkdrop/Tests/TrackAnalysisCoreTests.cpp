@@ -257,6 +257,24 @@ void shortSections() {
     CHECK(dropBars(map) == std::vector<int>({16, 78, 112}), "none at the mid-track 10 bars (64), one at the outro's (112)");
 }
 
+// Section lengths at the outro: exactly kSectionMinBarsAtOutro bars is a
+// drop, one bar fewer is not. A qualifying section whose first 4-bar run
+// follows a 1-bar gap has its drop at that run.
+void sectionEdges() {
+    g_context = "section edges";
+    const std::string head = std::string(16, '.') + std::string(40, 'x') + "....";
+    vj::TrackMap eight = analyzePattern(head + std::string(8, 'x') + std::string(8, '.'));
+    printf("  8 bars into the outro: outro %d, drops {%s}\n", eight.outroStartBar, join(dropBars(eight)).c_str());
+    CHECK(dropBars(eight) == std::vector<int>({16, 60}), "8 bars reaching the outro: a drop");
+    vj::TrackMap seven = analyzePattern(head + "xxxx.xx" + std::string(8, '.'));
+    printf("  7 bars into the outro: outro %d, drops {%s}\n", seven.outroStartBar, join(dropBars(seven)).c_str());
+    CHECK_EQ(seven.outroStartBar, 64, "the outro starts after the last 4-bar run");
+    CHECK(dropBars(seven) == std::vector<int>({16}), "7 bars reaching the outro: none");
+    vj::TrackMap late = analyzePattern(head + "xx.x.xxx." + std::string(20, 'x') + std::string(8, '.'));
+    printf("  late run: drops {%s}\n", join(dropBars(late)).c_str());
+    CHECK(dropBars(late) == std::vector<int>({16, 69}), "the drop is at the first 4-bar run, after a 1-bar gap");
+}
+
 void dropSpacing() {
     g_context = "drop spacing";
     using vj::analysis_detail::spaceDrops;
@@ -511,7 +529,7 @@ void barLookup() {
 int main() {
     g_context = "constants";
     CHECK(vj::kInternalRate == 22050 && vj::kFftSize == 2048 && vj::kHop == 512, "analysis frame");
-    CHECK(vj::kKickThresholdDb == 6 && vj::kSteadyRunBars == 4 && vj::kDropMinPauseBars == 2, "rules");
+    CHECK(vj::kKickThresholdDb == 6 && vj::kSteadyRunBars == 4 && vj::kDropMinStartBar == 2, "rules");
     CHECK(vj::kDropMinRunBars == 4 && vj::kDropMinSpacingBars == 16 && vj::kDropReplaceDb == 3, "drop filters");
     CHECK(vj::kSectionMaxGapBars == 1 && vj::kSectionMinBars == 16 && vj::kSectionMinBarsAtOutro == 8, "sections");
     CHECK(vj::kMinBars == 32 && vj::kMinConfidence == 0.1, "steady thresholds");
@@ -528,6 +546,7 @@ int main() {
     teaseThenDrop();
     shortReturn();
     shortSections();
+    sectionEdges();
     dropSpacing();
     texture();
     dropStrength();
