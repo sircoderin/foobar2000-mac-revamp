@@ -21,6 +21,8 @@
 #import "../Integration/MVAudioFeed.h"
 #import "../Integration/MVConfig.h"
 #import "../Integration/MVDropMarks.h"
+#import "../Integration/MVInputCapture.h"
+#import "../Integration/MVInputDevices.h"
 #import "../Integration/MVTrackAnalyzer.h"
 #import "../Integration/MVStructureFollower.h"
 #import <QuartzCore/QuartzCore.h>
@@ -32,7 +34,9 @@
 #include "../Core/ShownStoreCore.h"
 #include "../Core/SlowPresetCore.h"
 #include "../Core/TextureCheckCore.h"
+#include "../Core/InputSourceCore.h"
 #include "../Core/RenderGateCore.h"
+#include "../Core/StructureFollowerCore.h"
 #include "../Core/TransitionCore.h"
 #include "../Core/VJDirectorCore.h"
 
@@ -59,6 +63,21 @@ const double kFrameIntervalSeconds = 1.0 / 60.0; // display requests capped at ~
 const double kFrameToleranceSeconds = 0.002;     // tick jitter allowance, so 60 Hz never halves
 
 NSHashTable<MVVisualizerView *> *g_liveViews = nil;   // weak; for on_quit
+
+// Posted (main thread, no object) when MVInputCapture's open or sounding state changes; every view
+// re-reads the state. The capture's one onStateChange block is installed (and never cleared by a view)
+// the first time any view asks for a device, so the Nothing setting never creates the capture.
+NSString *const kMVInputCaptureStateNotification = @"MVInputCaptureStateNotification";
+bool g_inputCaptureHandlerInstalled = false;   // main thread
+
+void MVInstallInputCaptureHandler() {
+    if (g_inputCaptureHandlerInstalled) return;
+    g_inputCaptureHandlerInstalled = true;
+    [MVInputCapture shared].onStateChange = ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:kMVInputCaptureStateNotification object:nil];
+    };
+}
+
 bool g_presetLocked = false;   // main thread; shared, so the lock follows the active renderer
 // Main thread. The preset showing now (full path, "" before the first load), recorded by
 // every load so a view taking over continues from it. This run only: a launch starts
@@ -113,9 +132,11 @@ void MVSaveShown(bool force) {
 }
 
 // Render-gate inputs owned by the view (playback state comes from the feed's atomics).
+// inputOpenForView: this view asked for the input device and it is open (main thread keeps it,
+// so other threads never read MVInputCapture.open).
 struct ViewInputs {
     bool hasWindow = false, viewHidden = false, windowMiniaturized = false, windowOccluded = false,
-         isActiveRenderer = false;
+         isActiveRenderer = false, inputOpenForView = false;
 };
 
 // Display link user data. The callback holds `lock` for the whole frame; teardown
@@ -287,6 +308,12 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 
     MVAudioFeed *_feed;            // set once in init
 
+    // Idle input device (main thread; layer draws included)
+    NSString *_wantedInputUID;     // non-nil: this view asked MVInputCapture for this device (its wish)
+    BOOL _sourceIsInput;           // the input device drives the view (last evaluation of the gate)
+    double _lastLoadMs;            // the last preset load time handed to the follower (-1 before any)
+    NSArray<id> *_inputObservers;
+
     // Presets (main thread)
     std::unique_ptr<milk::PresetCycle> _cycle;
     NSString *_scannedFolder;
@@ -356,6 +383,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         _frameHostTicks = (uint64_t)(kFrameIntervalSeconds * CVGetHostClockFrequency());
         _toleranceHostTicks = (uint64_t)(kFrameToleranceSeconds * CVGetHostClockFrequency());
         _lastState = -1;
+        _lastLoadMs = -1;
         _windowObservers = [NSMutableArray array];
         _feed = [[MVAudioFeed alloc] init];
         __weak MVVisualizerView *weakSelf = self;
@@ -367,6 +395,13 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         _configObserver = [[NSNotificationCenter defaultCenter]
             addObserverForName:MVConfigDidChangeNotification object:nil queue:[NSOperationQueue mainQueue]
                     usingBlock:^(NSNotification *) { [weakSelf mv_configChanged]; }];
+        NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+        _inputObservers = @[
+            [nc addObserverForName:kMVInputCaptureStateNotification object:nil queue:[NSOperationQueue mainQueue]
+                        usingBlock:^(NSNotification *) { [weakSelf mv_updateRenderState]; }],
+            [nc addObserverForName:MVInputDevicesDidChangeNotification object:nil queue:[NSOperationQueue mainQueue]
+                        usingBlock:^(NSNotification *) { [weakSelf mv_updateRenderState]; }],
+        ];
 
         if (!g_liveViews) g_liveViews = [NSHashTable weakObjectsHashTable];
         [g_liveViews addObject:self];
@@ -393,6 +428,9 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     for (id o in _windowObservers) [[NSNotificationCenter defaultCenter] removeObserver:o];
     [_windowObservers removeAllObjects];
     if (_configObserver) { [[NSNotificationCenter defaultCenter] removeObserver:_configObserver]; _configObserver = nil; }
+    for (id o in _inputObservers) [[NSNotificationCenter defaultCenter] removeObserver:o];
+    _inputObservers = nil;
+    [self mv_withdrawInputWish];
 
     if (_linkCtx) {
         std::lock_guard<std::mutex> g(_linkCtx->lock);   // waits for an in-flight frame
@@ -554,8 +592,14 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 
 - (void)mv_refreshDebug {
     if (_debugBox.hidden) return;
-    NSString *text = [[[MVStructureFollower shared] debugText]
-        stringByAppendingFormat:@"\n%s", milk::drawLine(_drawTimer.averageMs()).c_str()];
+    NSString *status = nil;
+    if (_sourceIsInput) {
+        const std::string t = vj::inputStatusText(MVIdleInputName().UTF8String ?: "", _lastLoadMs);
+        status = [NSString stringWithUTF8String:t.c_str()] ?: @"";
+    } else {
+        status = [[MVStructureFollower shared] debugText];
+    }
+    NSString *text = [status stringByAppendingFormat:@"\n%s", milk::drawLine(_drawTimer.averageMs()).c_str()];
     if (![_debugLabel.stringValue isEqualToString:text]) _debugLabel.stringValue = text;
 }
 
@@ -762,7 +806,8 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 - (void)mv_layerDrawInContext:(CGLContextObj)ctx {
     if (_shutDown || g_mvShutDown.load()) return;
     if (ctx != _cgl) [self mv_layerCreatedContext:ctx];
-    milk::RenderState state = [self mv_currentState];
+    milk::AudioSource source = milk::AudioSource::Playback;
+    milk::RenderState state = [self mv_currentStateWithSource:&source];
 
     CGFloat scale = _glLayer.contentsScale > 0 ? _glLayer.contentsScale : 1.0;
     NSSize sz = _glLayer.bounds.size;
@@ -787,6 +832,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         _resizedThisFrame = YES;
     }
     if (state == milk::RenderState::Frozen) _frozenFramePending = NO;
+    [self mv_noteSource:source contextLocked:YES];
     [self mv_drawFrameWithState:state];
 }
 
@@ -823,11 +869,17 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     }
 }
 
+// Main thread. The follower makes the changes: it follows the playing track. While the input
+// device drives, the follower keeps the paused track's director but steps aside (timer and beat cuts).
+- (BOOL)mv_followerDrives {
+    return _following && !_sourceIsInput;
+}
+
 // Context current and locked (inside a layer draw, or under ScopedCGL).
 - (void)mv_applyTransitionSettings {
     if (!_pm) return;
     projectm_set_soft_cut_duration(_pm, MVBlendSeconds());
-    projectm_set_hard_cut_enabled(_pm, (MVChangeOnBeat() && !_following) ? true : false);   // the follower cuts itself
+    projectm_set_hard_cut_enabled(_pm, (MVChangeOnBeat() && ![self mv_followerDrives]) ? true : false);   // the follower cuts itself
     projectm_set_hard_cut_duration(_pm, [self mv_presetDueSeconds]);   // beats only count once a change is due
 }
 
@@ -856,14 +908,78 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 
 // Any thread.
 - (milk::RenderState)mv_currentState {
+    return [self mv_currentStateWithSource:NULL];
+}
+
+// Any thread. `source` (optional): what drives the view, the input device only while this view's
+// device is open and foobar2000 is not playing. With the device closed the gate is unchanged.
+- (milk::RenderState)mv_currentStateWithSource:(milk::AudioSource *)source {
     ViewInputs v;
     {
         std::lock_guard<std::mutex> g(_inputsLock);
         v = _inputs;
     }
+    milk::SourceInputs s{(bool)_feed.playing, _feed.secondsSinceStopped, v.inputOpenForView, false, 1e9};
+    if (v.inputOpenForView) {   // the capture is read only while this view has it open (any-thread reads)
+        MVInputCapture *capture = [MVInputCapture shared];
+        s.inputSounding = capture.sounding;
+        s.inputSinceStopped = capture.secondsSinceStopped;
+    }
+    const milk::Activity a = milk::activity(s);
+    if (source) *source = a.source;
     milk::RenderInputs in{v.hasWindow, v.viewHidden, v.windowMiniaturized, v.windowOccluded, v.isActiveRenderer,
-                          (bool)_feed.playing, _feed.secondsSinceStopped};
+                          a.playing, a.secondsSinceStopped};
     return milk::renderState(in);
+}
+
+// Main thread. Records the source; on a change re-applies the transition settings (beat cuts
+// follow mv_followerDrives). `locked`: inside a layer draw (context current and locked).
+- (void)mv_noteSource:(milk::AudioSource)source contextLocked:(BOOL)locked {
+    const BOOL input = source == milk::AudioSource::Input;
+    if (input == _sourceIsInput) return;
+    _sourceIsInput = input;
+    if (!_cgl || !_pm) return;   // projectM picks the settings up when it is created
+    if (locked) {
+        [self mv_applyTransitionSettings];
+        return;
+    }
+    ScopedCGL lock(_cgl);
+    [self mv_applyTransitionSettings];
+}
+
+// Main thread. Asks MVInputCapture for the chosen device while this view could draw (active
+// renderer, visible window) and foobar2000 is not playing; otherwise withdraws this view's own
+// wish. A view never clears a wish it did not make. With the setting at Nothing and no earlier
+// wish, neither MVInputCapture nor MVInputDevices is touched.
+- (void)mv_updateInputWish:(const ViewInputs &)v {
+    NSString *uid = (_shutDown || g_mvShutDown.load()) ? @"" : MVIdleInputUID();
+    NSString *wanted = nil;
+    if (uid.length > 0) {
+        milk::RenderInputs probe{v.hasWindow, v.viewHidden, v.windowMiniaturized, v.windowOccluded,
+                                 v.isActiveRenderer, true, 0};
+        const bool canDraw = milk::renderState(probe) != milk::RenderState::Off && _isActiveRenderer;
+        const bool playing = _feed.playing;
+        bool available = false, denied = false;
+        if (canDraw && !playing) {   // device and permission state matter only then
+            MVInputDevices *devices = [MVInputDevices shared];
+            available = [devices isAvailable:uid];
+            denied = [devices access] == milk::MicAccess::Denied;
+        }
+        if (milk::shouldOpenInput(true, available, denied, canDraw, playing)) wanted = uid;
+    }
+    if (wanted == _wantedInputUID || [wanted isEqualToString:_wantedInputUID]) return;
+    _wantedInputUID = [wanted copy];
+    if (wanted) MVInstallInputCaptureHandler();
+    [[MVInputCapture shared] setWantedUID:wanted name:wanted ? MVIdleInputName() : nil];
+}
+
+// Main thread. Withdraws this view's wish (teardown); no-op when it made none.
+- (void)mv_withdrawInputWish {
+    if (!_wantedInputUID) return;
+    _wantedInputUID = nil;
+    [[MVInputCapture shared] setWantedUID:nil name:nil];
+    std::lock_guard<std::mutex> g(_inputsLock);
+    _inputs.inputOpenForView = false;
 }
 
 - (BOOL)mv_isAnimating {
@@ -876,6 +992,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _stateCheckPending.store(false);
     if (_shutDown) return;
     NSWindow *w = self.window;
+    ViewInputs v;
     {
         std::lock_guard<std::mutex> g(_inputsLock);
         _inputs.hasWindow = (w != nil);
@@ -883,11 +1000,20 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         _inputs.windowMiniaturized = w.isMiniaturized;
         _inputs.windowOccluded = w ? !(w.occlusionState & NSWindowOcclusionStateVisible) : true;
         _inputs.isActiveRenderer = _isActiveRenderer;
+        v = _inputs;
     }
-    milk::RenderState state = [self mv_currentState];
+    [self mv_updateInputWish:v];
+    {
+        const bool inputOpen = _wantedInputUID != nil && [MVInputCapture shared].open;   // main thread only
+        std::lock_guard<std::mutex> g(_inputsLock);
+        _inputs.inputOpenForView = inputOpen;
+    }
+    milk::AudioSource source = milk::AudioSource::Playback;
+    milk::RenderState state = [self mv_currentStateWithSource:&source];
+    [self mv_noteSource:source contextLocked:NO];
     BOOL changed = ((int)state != _lastState);
     _lastState = (int)state;
-    _feed.pulling = (state == milk::RenderState::Render);
+    _feed.pulling = (state == milk::RenderState::Render && !_sourceIsInput);
     switch (state) {
         case milk::RenderState::Render:
         case milk::RenderState::Settle:
@@ -968,9 +1094,12 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         if (!s) return;
         s->_displayPending.store(false);
         if (s->_shutDown) return;
-        milk::RenderState now = [s mv_currentState];
+        milk::AudioSource source = milk::AudioSource::Playback;
+        milk::RenderState now = [s mv_currentStateWithSource:&source];
+        [s mv_noteSource:source contextLocked:NO];
         if (now == milk::RenderState::Render || now == milk::RenderState::Settle) {
-            if (now == milk::RenderState::Render && s->_isActiveRenderer) [s mv_followStructure];
+            // The input device drives on the timer: the follower keeps the paused track's director.
+            if (now == milk::RenderState::Render && s->_isActiveRenderer && !s->_sourceIsInput) [s mv_followStructure];
             [s mv_requestLayerDisplay];
         } else {
             [s mv_updateRenderState];   // Frozen -> final display + stop; Off -> stop
@@ -985,11 +1114,14 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 }
 
 // Inside a layer draw (context current and locked, target framebuffer bound).
-// Feeds audio (or silence) and renders one frame; the layer flushes.
+// Feeds audio (or silence) and renders one frame; the layer flushes. Render takes the
+// input device's frames while it drives (_sourceIsInput), otherwise foobar2000's.
 - (void)mv_drawFrameWithState:(milk::RenderState)state {
     if (state == milk::RenderState::Render) {
         size_t frames = 0;
-        if ([_feed copyLatestStereoFrames:_audio frames:&frames]) {
+        const BOOL got = _sourceIsInput ? [[MVInputCapture shared] copyLatestStereoFrames:_audio frames:&frames]
+                                        : [_feed copyLatestStereoFrames:_audio frames:&frames];
+        if (got) {
             size_t maxFrames = projectm_pcm_get_max_samples();
             if (maxFrames == 0) maxFrames = frames;
             for (size_t off = 0; off < frames; off += maxFrames) {
@@ -1005,7 +1137,8 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     const double drawMs = [self mv_secondsFromHostTicks:mach_absolute_time() - t0] * 1000.0;
     [self mv_noteDrawMilliseconds:drawMs state:state];
     if (_isActiveRenderer) {
-        vj::Visual v = [[MVStructureFollower shared] visual];
+        // While the input device drives, the follower's dim and flash (paused track) are not drawn.
+        const vj::Visual v = _sourceIsInput ? vj::Visual{} : [[MVStructureFollower shared] visual];
         // The follower only decides in Render; a flash must not freeze on a paused frame.
         _fade.draw(v.dim, state == milk::RenderState::Render ? v.flash : 0.0f);   // nothing when both are 0
     }
@@ -1051,7 +1184,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     const BOOL showing = [path isEqualToString:_currentPresetPath ?: @""];
     // Pick the next preset while the slow one is still current, as any change would.
     MVStructureFollower *follower = [MVStructureFollower shared];
-    const BOOL following = follower.following;
+    const BOOL following = follower.following && !_sourceIsInput;   // the input device drives on the timer
     const double dropLead = _hasPunch ? vj::punchHardCutLead(_loadTimes.seconds(), vj::kMaxFrameLeadSeconds)
                                       : _loadTimes.seconds();
     const BOOL deferToDrop =
@@ -1191,7 +1324,8 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _secondsOnPreset += kHousekeepingInterval;
     MVSaveShown(false);
     MVStructureFollower *follower = [MVStructureFollower shared];
-    if (follower.following || follower.holdingTimer) return;   // the structure drives the changes
+    // The structure drives the changes, except while the input device drives (the timer runs).
+    if (!_sourceIsInput && (follower.following || follower.holdingTimer)) return;
     if (_cycle->shouldAutoAdvance(_secondsOnPreset, milk::autoAdvanceDeadline([self mv_presetDueSeconds], MVChangeOnBeat())))
         [self mv_loadIndex:_cycle->next() smooth:YES];
 }
@@ -1398,6 +1532,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     if (_shutDown || g_mvShutDown.load()) return;
     if (![MVPresetFolder() isEqualToString:_scannedFolder ?: @""]) {
         [self reloadPresets];
+        [self mv_updateRenderState];   // the idle input setting may have changed
         return;
     }
     BOOL shuffle = MVShuffle();
@@ -1415,6 +1550,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         ScopedCGL lock(_cgl);
         [self mv_applyTransitionSettings];
     }
+    [self mv_updateRenderState];   // the idle input setting may have changed
 }
 
 // Key-triggered load: blends over MilkDrop's shorter user blend time.
@@ -1465,7 +1601,8 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _loadingSync = NO;
     _transitionUntil = CACurrentMediaTime() + (smooth ? blendSeconds : 0);   // slow-preset timing skips the blend
     _loadTimes.add(seconds);
-    [[MVStructureFollower shared] noteLoadMilliseconds:seconds * 1000.0];
+    _lastLoadMs = seconds * 1000.0;
+    [[MVStructureFollower shared] noteLoadMilliseconds:_lastLoadMs];
     return !_syncFailed;
 }
 
@@ -1518,7 +1655,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 // A beat: blend to the next preset. Resets the auto-advance timer (mv_presetDidLoad).
 - (void)mv_beatChange {
     if (_shutDown || g_mvShutDown.load() || !_cycle) return;
-    if (_following) return;   // a beat request queued before the follower took over
+    if ([self mv_followerDrives]) return;   // a beat request queued before the follower took over
     if (!milk::acceptBeatChange(MVChangeOnBeat(), _isActiveRenderer && [self mv_isAnimating], !_cycle->empty(),
                                 g_presetLocked, _secondsOnPreset, [self mv_presetDueSeconds]))
         return;
