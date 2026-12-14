@@ -69,6 +69,12 @@ int main() {
         CHECK(std::string(vj::timerText(vj::TimerReason::Stream)) == "Timer: stream", "stream");
         CHECK(std::string(vj::timerText(vj::TimerReason::NoSteadyKick)) == "Timer: no steady kick", "no kick");
         CHECK(std::string(vj::timerText(vj::TimerReason::FollowingOff)) == "Timer: following off", "off");
+        CHECK(vj::inputStatusText("BlackHole 2ch", 32) ==
+                  "Timer: input device\nSource: BlackHole 2ch\nPreset load: 32 ms",
+              "input text");
+        CHECK(vj::inputStatusText("BlackHole 2ch", -1) ==
+                  "Timer: input device\nSource: BlackHole 2ch\nPreset load: -",
+              "input text before the first load");
     }
 
     TEST_MAIN_END();

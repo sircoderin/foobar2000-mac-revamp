@@ -124,4 +124,9 @@ inline std::string timerStatusText(TimerReason r, double loadMs) {
     return std::string(timerText(r)) + "\n" + loadLine(loadMs);
 }
 
+// The overlay while the timer runs from the idle input device.
+inline std::string inputStatusText(const std::string &deviceName, double loadMs) {
+    return "Timer: input device\nSource: " + deviceName + "\n" + loadLine(loadMs);
+}
+
 } // namespace vj
