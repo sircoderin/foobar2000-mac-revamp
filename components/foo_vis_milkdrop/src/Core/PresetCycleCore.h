@@ -46,7 +46,8 @@ inline std::vector<std::string> sortPresetPaths(std::vector<std::string> paths) 
 
 struct PresetCycle {
     explicit PresetCycle(std::vector<std::string> sortedPaths, uint32_t seed)
-        : paths_(std::move(sortedPaths)), failed_(paths_.size(), false), shown_(paths_.size(), false), rng_(seed) {
+        : paths_(std::move(sortedPaths)), failed_(paths_.size(), false), loadFailed_(paths_.size(), false),
+          shown_(paths_.size(), false), rng_(seed) {
         current_ = paths_.empty() ? -1 : 0;
         buildFolders();
     }
@@ -91,20 +92,23 @@ struct PresetCycle {
     // Groups are the top-level families: the parent directory of each preset's folder.
     size_t groupCount() const { return groupCount_; }
     int groupOfPreset(int idx) const { return (idx >= 0 && idx < (int)folderOf_.size()) ? groupOf_[folderOf_[idx]] : -1; }
-    // Presets that must never be picked (e.g. missing textures); skipped exactly like
-    // failed ones. Ignored (returns 0) when it would leave nothing usable or the size
-    // does not match. Moves the current index off an excluded preset. Returns the count.
+    // Presets that must never be picked (missing textures, slow); skipped exactly like
+    // failed ones. Replaces the previous flags, so re-applying a smaller set frees the
+    // presets dropped from it (load failures stay failed). Ignored (returns 0, previous
+    // flags kept) when it would leave nothing usable or the size does not match. Moves
+    // the current index off an excluded preset. Returns the count.
     size_t setExcluded(const std::vector<bool> &flags) {
         if (flags.size() != paths_.size()) return 0;
         size_t count = 0;
         bool anyUsable = false;
         for (size_t i = 0; i < flags.size(); i++) {
             if (flags[i]) count++;
-            else if (!failed_[i]) anyUsable = true;
+            else if (!loadFailed_[i]) anyUsable = true;
         }
-        if (count == 0 || !anyUsable) return 0;
-        excluded_ = flags;
-        for (size_t i = 0; i < flags.size(); i++) if (flags[i]) failed_[i] = true;
+        if (count > 0 && !anyUsable) return 0;
+        if (count == 0) excluded_.clear();
+        else excluded_ = flags;
+        for (size_t i = 0; i < flags.size(); i++) failed_[i] = loadFailed_[i] || flags[i];
         if (current_ >= 0 && failed_[current_]) {
             int n = (int)paths_.size();
             for (int k = 1; k <= n; k++) {
@@ -252,7 +256,7 @@ struct PresetCycle {
 
     // Marks failedIndex as failed and moves to the next non-failed index after it.
     int skipFailed(int failedIndex) {
-        if (failedIndex >= 0 && failedIndex < (int)paths_.size()) failed_[failedIndex] = true;
+        if (failedIndex >= 0 && failedIndex < (int)paths_.size()) failed_[failedIndex] = loadFailed_[failedIndex] = true;
         if (paths_.empty()) return -1;
         int n = (int)paths_.size();
         int start = (failedIndex >= 0 && failedIndex < n) ? failedIndex : (current_ < 0 ? 0 : current_);
@@ -500,6 +504,7 @@ private:
     std::vector<std::string> paths_;
     std::vector<bool> failed_;                // load failures and excluded presets
     std::vector<bool> excluded_;              // setExcluded() flags (empty when none)
+    std::vector<bool> loadFailed_;            // load failures only (skipFailed)
     std::vector<bool> shown_;
     std::vector<int> history_;
     std::vector<int> folderOf_;               // preset -> folder id

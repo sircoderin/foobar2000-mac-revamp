@@ -6,6 +6,7 @@
 #import "MVConfig.h"
 #include "../fb2k_sdk.h"
 #include "../Core/TransitionCore.h"
+#include "../Core/SlowPresetCore.h"
 #include <string>
 
 std::atomic<bool> g_mvShutDown{false};
@@ -26,6 +27,7 @@ const char *const kAdvanceRand  = "auto_advance_random_seconds"; // double
 const char *const kFollow       = "follow_structure";     // bool as int
 const char *const kPace         = "pace";                 // int: 0 calmer, 1 default, 2 busier
 const char *const kFlashDrop    = "flash_biggest_drop";   // bool as int
+const char *const kSlowPresets  = "slow_presets";         // string: relative paths, one per line
 
 const double kDefaultAutoAdvance = milk::kAutoAdvanceDefaultSeconds;
 
@@ -263,6 +265,30 @@ void MVSetFlashBiggestDrop(BOOL on) {
         auto s = store();
         if (s.is_valid()) s->setConfigInt(fullKey(kFlashDrop).c_str(), on ? 1 : 0);
     } catch (...) {}
+    postChange();
+}
+
+NSArray<NSString *> *MVSlowPresets(void) {
+    NSMutableArray<NSString *> *out = [NSMutableArray array];
+    for (const std::string &rel : milk::parseSlowList(getString(kSlowPresets).UTF8String ?: "")) {
+        NSString *s = [NSString stringWithUTF8String:rel.c_str()];
+        if (s) [out addObject:s];
+    }
+    return out;
+}
+
+BOOL MVAddSlowPreset(NSString *relPath) {
+    const std::string stored = getString(kSlowPresets).UTF8String ?: "";
+    const std::string updated = milk::addToSlowList(stored, relPath.UTF8String ?: "");
+    if (updated == stored) return NO;
+    setString(kSlowPresets, [NSString stringWithUTF8String:updated.c_str()] ?: @"");
+    postChange();
+    return YES;
+}
+
+void MVForgetSlowPresets(void) {
+    if (getString(kSlowPresets).length == 0) return;
+    setString(kSlowPresets, @"");
     postChange();
 }
 

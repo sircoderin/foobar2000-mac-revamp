@@ -62,6 +62,14 @@ void MVSetPace(NSInteger pace);
 BOOL MVFlashBiggestDrop(void);
 void MVSetFlashBiggestDrop(BOOL on);
 
+// Presets found too slow to draw, as paths relative to the preset folder (so a moved
+// folder keeps the list). Stored as one newline-separated string.
+NSArray<NSString *> *MVSlowPresets(void);
+// Adds relPath and posts the change; NO when it was empty or already listed.
+BOOL MVAddSlowPreset(NSString *relPath);
+// Clears the list and posts the change (nothing when it is already empty).
+void MVForgetSlowPresets(void);
+
 // ~/Library/foobar2000-v2/milkdrop-shown.bin (presets already shown, kept across restarts). Pure path; any thread.
 NSString *MVShownFilePath(void);
 

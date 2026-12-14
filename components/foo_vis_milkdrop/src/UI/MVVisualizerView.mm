@@ -29,6 +29,7 @@
 #include "../Core/PresetCycleCore.h"
 #include "../Core/PresetFeaturesCore.h"
 #include "../Core/ShownStoreCore.h"
+#include "../Core/SlowPresetCore.h"
 #include "../Core/TextureCheckCore.h"
 #include "../Core/RenderGateCore.h"
 #include "../Core/TransitionCore.h"
@@ -306,6 +307,13 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     double _lastFollowTime;        // CACurrentMediaTime of the previous mv_followStructure (0: none yet)
     vj::LoadTimeAverage _loadTimes; // recent preset load times: the hard-cut lead
     BOOL _following;               // the follower's state as last seen by this view's frame
+    std::vector<bool> _missingTextures; // per _cycle index, from the scan (OR-ed with the slow list)
+
+    // Slow presets (main thread, layer draws included)
+    milk::DrawTimer _drawTimer;    // the current preset's draw times; reset on each load
+    BOOL _slowHandled;             // the current preset's Slow verdict was acted on
+    BOOL _resizedThisFrame;        // projectM's window size changed for the coming frame
+    double _transitionUntil;       // CACurrentMediaTime when the last load's blend/punch ends
     MVFadeOverlay _fade;           // dim and flash; lives with _pm (same context)
     BOOL _syncFailed;
     NSString *_syncFailMessage;
@@ -543,7 +551,8 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 
 - (void)mv_refreshDebug {
     if (_debugBox.hidden) return;
-    NSString *text = [[MVStructureFollower shared] debugText];
+    NSString *text = [[[MVStructureFollower shared] debugText]
+        stringByAppendingFormat:@"\n%s", milk::drawLine(_drawTimer.averageMs()).c_str()];
     if (![_debugLabel.stringValue isEqualToString:text]) _debugLabel.stringValue = text;
 }
 
@@ -761,6 +770,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         _pmWidth = w;
         _pmHeight = h;
         projectm_set_window_size(_pm, w, h);
+        _resizedThisFrame = YES;
     }
     if (state == milk::RenderState::Frozen) _frozenFramePending = NO;
     [self mv_drawFrameWithState:state];
@@ -976,12 +986,69 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     } else {
         projectm_pcm_add_float(_pm, _silence.data(), (unsigned)kSilenceFrames, PROJECTM_STEREO);
     }
+    const uint64_t t0 = mach_absolute_time();
     projectm_opengl_render_frame(_pm);
+    const double drawMs = [self mv_secondsFromHostTicks:mach_absolute_time() - t0] * 1000.0;
+    [self mv_noteDrawMilliseconds:drawMs state:state];
     if (_isActiveRenderer) {
         vj::Visual v = [[MVStructureFollower shared] visual];
         // The follower only decides in Render; a flash must not freeze on a paused frame.
         _fade.draw(v.dim, state == milk::RenderState::Render ? v.flash : 0.0f);   // nothing when both are 0
     }
+}
+
+// Inside a layer draw. Steady frames (Render state, a preset showing, no blend or punch
+// running, no resize for this frame) feed the slow-preset timer; a Slow verdict is acted
+// on once per load, outside the draw (the change loads a preset under the CGL lock).
+- (void)mv_noteDrawMilliseconds:(double)drawMs state:(milk::RenderState)state {
+    const double now = CACurrentMediaTime();
+    const bool steady = state == milk::RenderState::Render && _currentPresetPath != nil && !_resizedThisFrame &&
+                        now >= _transitionUntil;
+    _resizedThisFrame = NO;
+    _drawTimer.add(now, drawMs, steady);
+    if (_slowHandled || !_isActiveRenderer || _drawTimer.verdict() != milk::DrawVerdict::Slow) return;
+    _slowHandled = YES;
+    NSString *path = _currentPresetPath;
+    const double ms = _drawTimer.averageMs();
+    __weak MVVisualizerView *weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf mv_skipSlowPreset:path ms:ms]; });
+}
+
+// Main thread (outside a layer draw). Remembers the preset as slow, excludes it in every
+// view and moves on with a normal blend (counted as a manual change by the follower).
+// A locked preset stays on screen; it is skipped from the next change on.
+- (void)mv_skipSlowPreset:(NSString *)path ms:(double)ms {
+    if (_shutDown || g_mvShutDown.load() || !_cycle || _cycle->empty()) return;
+    if (![path isEqualToString:_currentPresetPath ?: @""]) return;   // already moved on
+    const int slowIdx = _cycle->indexOf(path.UTF8String ?: "");
+    const std::string rel = milk::relativePresetPath(path.UTF8String ?: "", _scannedFolder.UTF8String ?: "");
+    if (slowIdx < 0 || rel.empty()) return;
+    // Pick the next preset while the slow one is still current, as any change would.
+    MVStructureFollower *follower = [MVStructureFollower shared];
+    const BOOL following = follower.following;
+    const BOOL change = !g_presetLocked;
+    int idx = change ? (following ? _cycle->nextInSameGroup() : _cycle->next()) : -1;
+    MVAddSlowPreset([NSString stringWithUTF8String:rel.c_str()] ?: @"");   // posts the change: every view re-applies
+    [self mv_applyExclusions];
+    if (!g_mvShutDown.load())
+        FB2K_console_formatter() << "[MilkDrop Visualizer] Skipping slow preset " << path.lastPathComponent.UTF8String
+                                 << " (" << [NSString stringWithFormat:@"%.1f", ms].UTF8String << " ms per frame)";
+    if (!change) return;
+    if (idx < 0 || _cycle->isExcluded(idx)) idx = _cycle->current();
+    if (idx < 0 || idx == slowIdx) return;   // nothing else usable: keep it
+    [self mv_loadIndex:idx smooth:YES];
+    if (following) [follower noteManualChange];
+}
+
+// Missing textures OR the stored slow list -> the cycle's exclusions. Returns the count
+// (0 when nothing is excluded or the flags were ignored because nothing would be left).
+- (size_t)mv_applyExclusions {
+    if (!_cycle || !_scanPaths || _missingTextures.size() != _cycle->size()) return 0;
+    std::vector<std::string> slow;
+    for (NSString *rel in MVSlowPresets()) slow.push_back(rel.UTF8String ?: "");
+    const std::vector<bool> flags =
+        milk::combineExclusions(_missingTextures, milk::slowFlags(*_scanPaths, _scannedFolder.UTF8String ?: "", slow));
+    return _cycle->setExcluded(flags);
 }
 
 // Main thread, once per frame while this view renders (Render state, active renderer):
@@ -1168,16 +1235,20 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     uint32_t seed = (uint32_t)(uint64_t)([NSDate date].timeIntervalSince1970 * 1000.0);
     auto sorted = r->paths;
     _cycle = std::make_unique<milk::PresetCycle>(*sorted, seed);
-    size_t skipped = _cycle->setExcluded(r->missingTextures);
-    if (skipped > 0)
-        FB2K_console_formatter() << "[MilkDrop Visualizer] Skipping " << (unsigned)skipped << " presets with missing textures";
+    _scanPaths = sorted;
+    _missingTextures = r->missingTextures;
+    const size_t skipped = [self mv_applyExclusions];
+    const size_t missing = (size_t)std::count(_missingTextures.begin(), _missingTextures.end(), true);
+    if (skipped > 0 && missing > 0)
+        FB2K_console_formatter() << "[MilkDrop Visualizer] Skipping " << (unsigned)missing << " presets with missing textures";
+    if (skipped > missing)
+        FB2K_console_formatter() << "[MilkDrop Visualizer] Skipping " << (unsigned)(skipped - missing) << " slow presets";
     if (!r->features.empty()) _cycle->setFeatures(std::move(r->features), milk::kFeatureCount);
     _shuffle = MVShuffle();
     _cycle->setShuffle(_shuffle);
     _cycle->setSimilar(MVSimilarPresets());
     _cycle->setSimilarBySettings(MVSimilarBy() == MVSimilarBySettings);
     _cycle->setLocked(g_presetLocked);
-    _scanPaths = sorted;
     _featuresPending = NO;
     _pathHashes = std::make_shared<std::vector<uint64_t>>(std::move(r->hashes));
     _folderHash = r->folderHash;
@@ -1294,6 +1365,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         if (_cycle) _cycle->setShuffle(shuffle);
     }
     if (_cycle) {
+        [self mv_applyExclusions];   // the slow list changed (a skip or "Forget slow presets")
         _cycle->setSimilar(MVSimilarPresets());
         _cycle->setSimilarBySettings(MVSimilarBy() == MVSimilarBySettings);
         [self mv_requestFeaturesIfNeeded];
@@ -1339,9 +1411,10 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _syncFailMessage = nil;
     _loadingSync = YES;
     // projectM reads the soft-cut duration when the transition starts (inside this load).
-    projectm_set_soft_cut_duration(_pm, _blendOverride > 0 ? _blendOverride
-                                        : _userBlend   ? milk::kUserBlendSeconds
-                                                       : MVBlendSeconds());
+    const double blendSeconds = _blendOverride > 0 ? _blendOverride
+                              : _userBlend     ? milk::kUserBlendSeconds
+                                               : MVBlendSeconds();
+    projectm_set_soft_cut_duration(_pm, blendSeconds);
     // Set per load and cleared after it, so a failed load never leaves the punch for a later blend.
     projectm_mv_set_next_transition_punch(_pm, _punchOverride && smooth);
     const uint64_t t0 = mach_absolute_time();
@@ -1349,6 +1422,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     const double seconds = [self mv_secondsFromHostTicks:mach_absolute_time() - t0];
     projectm_mv_set_next_transition_punch(_pm, false);
     _loadingSync = NO;
+    _transitionUntil = CACurrentMediaTime() + (smooth ? blendSeconds : 0);   // slow-preset timing skips the blend
     _loadTimes.add(seconds);
     [[MVStructureFollower shared] noteLoadMilliseconds:seconds * 1000.0];
     return !_syncFailed;
@@ -1364,6 +1438,8 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _currentPresetPath = path;
     [self mv_exportShown];
     _secondsOnPreset = 0;
+    _drawTimer.reset(CACurrentMediaTime());
+    _slowHandled = NO;
     _presetRandomUnit = arc4random_uniform(1000001) / 1000000.0;
     if (_cgl && _pm) {
         ScopedCGL lock(_cgl);

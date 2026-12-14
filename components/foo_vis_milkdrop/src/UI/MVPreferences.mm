@@ -20,6 +20,7 @@ static const double kMVMaxAdvance = 300.0;
 
 @interface MVPreferences () <NSTextFieldDelegate> {
     NSTextField *_folderField;
+    NSButton *_forgetSlowButton;
     NSTextField *_secondsField;
     NSStepper *_stepper;
     NSTextField *_randField;
@@ -49,7 +50,7 @@ static const double kMVMaxAdvance = 300.0;
 - (NSString *)preferencesTitle { return @"MilkDrop Visualizer"; }
 
 - (void)loadView {
-    self.view = [[MVPrefsFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 520, 470)];
+    self.view = [[MVPrefsFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 520, 502)];
     [self buildUI];
     [self refresh];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(configChanged:)
@@ -77,7 +78,13 @@ static const double kMVMaxAdvance = 300.0;
     NSButton *choose = [NSButton buttonWithTitle:@"Choose…" target:self action:@selector(chooseFolder:)];
     choose.frame = NSMakeRect(x + JLPrefsLabelWidth + 278, y - 2, 90, 26);
     [self.view addSubview:choose];
-    y += 36;
+    y += 30;
+
+    _forgetSlowButton = [NSButton buttonWithTitle:@"Forget slow presets (0)" target:self action:@selector(forgetSlow:)];
+    _forgetSlowButton.frame = NSMakeRect(x + JLPrefsLabelWidth, y - 2, 200, 26);
+    _forgetSlowButton.toolTip = @"Presets too slow to draw smoothly are skipped. Forget them to try them again.";
+    [self.view addSubview:_forgetSlowButton];
+    y += 38;
 
     _followCheck = [NSButton checkboxWithTitle:@"Follow the music's structure" target:self action:@selector(followChanged:)];
     _followCheck.frame = NSMakeRect(x + JLPrefsLabelWidth, y, 250, 20);
@@ -196,6 +203,9 @@ static const double kMVMaxAdvance = 300.0;
 - (void)refreshForce:(BOOL)force {
     if (force || !_folderField.currentEditor)
         _folderField.stringValue = [MVPresetFolder() stringByAbbreviatingWithTildeInPath];
+    NSUInteger slow = MVSlowPresets().count;
+    _forgetSlowButton.title = [NSString stringWithFormat:@"Forget slow presets (%lu)", (unsigned long)slow];
+    _forgetSlowButton.enabled = slow > 0;
     double s = MVAutoAdvanceSeconds();
     if (force || !_secondsField.currentEditor)
         _secondsField.integerValue = (NSInteger)llround(s);
@@ -282,6 +292,11 @@ static const double kMVMaxAdvance = 300.0;
 
 - (void)beatChanged:(id)sender {
     MVSetChangeOnBeat(_beatCheck.state == NSControlStateValueOn);
+}
+
+- (void)forgetSlow:(id)sender {
+    MVForgetSlowPresets();   // posts the change: the views re-apply their exclusions
+    [self refresh];
 }
 
 - (void)folderCommitted:(id)sender { [self commitFolder]; }
