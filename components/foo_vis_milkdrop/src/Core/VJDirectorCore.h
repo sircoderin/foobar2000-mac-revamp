@@ -55,6 +55,14 @@ constexpr int kLoadTimeAverageCount = 5;          // the hard-cut lead averages 
 constexpr double kInitialLoadSeconds = 0.03;      // the hard-cut lead before any load was timed
 constexpr double kMaxHardCutLeadSeconds = 0.25;   // one very slow load (shader compile) never pulls cuts further ahead
 
+// Drop punch (the projectM transition shader TransitionShaderBuiltInPunchGlsl330.frag
+// in patches/projectm-4.1.8-soft-transitions.patch bakes these in; change both together).
+constexpr double kPunchSeconds = 0.26;            // whole punch: lead-in on the old preset, then the settle on the new one
+constexpr double kPunchLeadInSeconds = 0.06;      // old preset zooms out this long before the switch point (the kick)
+constexpr float kPunchZoom = 0.08f;               // old shrinks to 1 - this; new starts at 1 + this and eases to 1
+constexpr float kPunchBrightness = 0.15f;         // new starts at 1 + this brightness and eases to 1
+constexpr float kPunchBlur = 0.10f;               // radial blur peak at the switch point (fraction of the distance to the centre)
+
 // Change rules.
 constexpr int kMinBarsBetweenChanges = 8;
 constexpr int kCapBars[3] = {64, 32, 16};          // by Pace: Calmer, Default, Busier
@@ -95,6 +103,11 @@ inline const char *reasonName(Reason r) {
     }
     return "none";
 }
+
+// Lead to ask the director with when drops play the punch: the load lead
+// (LoadTimeAverage::seconds()) plus the punch lead-in, so the switch point,
+// not the start of the punch, lands on the drop's bar start.
+constexpr double punchHardCutLead(double loadLead) { return loadLead + kPunchLeadInSeconds; }
 
 namespace director_detail {
 // Non-negative remainder.

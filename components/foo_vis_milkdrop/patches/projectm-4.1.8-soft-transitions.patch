@@ -1,6 +1,101 @@
+--- a/src/api/include/projectM-4/parameters.h
++++ b/src/api/include/projectM-4/parameters.h
+@@ -136,6 +136,17 @@
+ PROJECTM_EXPORT double projectm_get_soft_cut_duration(projectm_handle instance);
+ 
+ /**
++ * @brief MilkDrop Visualizer patch: picks the drop punch for the next soft transition.
++ *
++ * When set, the next soft (smooth) preset transition uses the punch transition shader
++ * instead of a random soft one, then the flag clears. Hard cuts leave it set.
++ *
++ * @param instance The projectM instance handle.
++ * @param punch True to use the punch for the next soft transition.
++ */
++PROJECTM_EXPORT void projectm_mv_set_next_transition_punch(projectm_handle instance, bool punch);
++
++/**
+  * @brief Sets the preset display duration before switching to the next using a soft cut.
+  *
+  * This can be considered as the maximum time a preset is displayed. If this time is reached,
+--- a/src/libprojectM/ProjectM.cpp
++++ b/src/libprojectM/ProjectM.cpp
+@@ -264,7 +264,11 @@
+     {
+         m_transitioningPreset = std::move(preset);
+         m_timeKeeper->StartSmoothing();
+-        m_transition = std::make_unique<Renderer::PresetTransition>(m_transitionShaderManager->RandomTransition(), m_softCutDuration);
++        // MilkDrop Visualizer patch: the app can ask for the drop punch for this one transition.
++        auto transitionShader = m_nextTransitionPunch ? m_transitionShaderManager->PunchTransition()
++                                                      : m_transitionShaderManager->RandomTransition();
++        m_nextTransitionPunch = false;
++        m_transition = std::make_unique<Renderer::PresetTransition>(transitionShader, m_softCutDuration);
+     }
+ }
+ 
+@@ -312,6 +316,11 @@
+     m_timeKeeper->ChangeSoftCutDuration(seconds);
+ }
+ 
++void ProjectM::SetNextTransitionPunch(bool punch)
++{
++    m_nextTransitionPunch = punch;
++}
++
+ auto ProjectM::HardCutDuration() const -> double
+ {
+     return m_hardCutDuration;
+--- a/src/libprojectM/ProjectM.hpp
++++ b/src/libprojectM/ProjectM.hpp
+@@ -111,6 +111,12 @@
+ 
+     void SetSoftCutDuration(double seconds);
+ 
++    /**
++     * @brief MilkDrop Visualizer patch: when set, the next soft transition uses the drop punch
++     *        shader instead of a random one; the flag then clears.
++     */
++    void SetNextTransitionPunch(bool punch);
++
+     auto HardCutDuration() const -> double;
+ 
+     void SetHardCutDuration(double seconds);
+@@ -191,6 +197,7 @@
+     uint32_t m_windowHeight{0};           //!< EvaluateFrameData window height. If 0, nothing is rendered.
+     double m_presetDuration{30.0};   //!< Preset duration in seconds.
+     double m_softCutDuration{3.0};   //!< Soft cut transition time.
++    bool m_nextTransitionPunch{false}; //!< MilkDrop Visualizer patch: next soft transition is the punch.
+     double m_hardCutDuration{20.0};  //!< Time after which a hard cut can happen at the earliest.
+     bool m_hardCutEnabled{false};    //!< If true, hard cuts based on beat detection are enabled.
+     float m_hardCutSensitivity{2.0}; //!< Loudness sensitivity value for hard cuts.
+--- a/src/libprojectM/ProjectMCWrapper.cpp
++++ b/src/libprojectM/ProjectMCWrapper.cpp
+@@ -229,6 +229,12 @@
+ {
+     auto projectMInstance = handle_to_instance(instance);
+     projectMInstance->SetSoftCutDuration(seconds);
++}
++
++void projectm_mv_set_next_transition_punch(projectm_handle instance, bool punch)
++{
++    auto projectMInstance = handle_to_instance(instance);
++    projectMInstance->SetNextTransitionPunch(punch);
+ }
+ 
+ double projectm_get_preset_duration(projectm_handle instance)
+--- a/src/libprojectM/Renderer/CMakeLists.txt
++++ b/src/libprojectM/Renderer/CMakeLists.txt
+@@ -5,6 +5,7 @@
+         TransitionShaders/TransitionShaderBuiltInSweepGlsl330.frag
+         TransitionShaders/TransitionShaderBuiltInWarpGlsl330.frag
+         TransitionShaders/TransitionShaderBuiltInZoomBlurGlsl330.frag
++        TransitionShaders/TransitionShaderBuiltInPunchGlsl330.frag
+         TransitionShaders/TransitionVertexShaderGlsl330.vert
+         TransitionShaders/TransitionShaderHeaderGlsl330.frag
+         TransitionShaders/TransitionShaderMainGlsl330.frag
 --- a/src/libprojectM/Renderer/TransitionShaderManager.cpp
 +++ b/src/libprojectM/Renderer/TransitionShaderManager.cpp
-@@ -8,10 +8,8 @@
+@@ -8,12 +8,12 @@
  namespace Renderer {
  
  TransitionShaderManager::TransitionShaderManager()
@@ -12,4 +107,104 @@
 +    : m_transitionShaders({CompileTransitionShader(kTransitionShaderBuiltInSimpleBlendGlsl330),
                             CompileTransitionShader(kTransitionShaderBuiltInWarpGlsl330),
                             CompileTransitionShader(kTransitionShaderBuiltInZoomBlurGlsl330)})
++    // MilkDrop Visualizer patch: the drop punch, never picked at random.
++    , m_punchTransition(CompileTransitionShader(kTransitionShaderBuiltInPunchGlsl330))
      , m_mersenneTwister(m_randomDevice())
+ {
+ }
+@@ -28,6 +28,12 @@
+     return m_transitionShaders.at(m_mersenneTwister() % m_transitionShaders.size());
+ }
+ 
++auto TransitionShaderManager::PunchTransition() -> std::shared_ptr<Shader>
++{
++    // MilkDrop Visualizer patch: a failed punch compile falls back to a soft transition.
++    return m_punchTransition ? m_punchTransition : RandomTransition();
++}
++
+ auto TransitionShaderManager::CompileTransitionShader(const std::string& shaderBodyCode) -> std::shared_ptr<Shader>
+ {
+ #ifdef USE_GLES
+--- a/src/libprojectM/Renderer/TransitionShaderManager.hpp
++++ b/src/libprojectM/Renderer/TransitionShaderManager.hpp
+@@ -21,6 +21,12 @@
+      */
+     auto RandomTransition() -> std::shared_ptr<Shader>;
+ 
++    /**
++     * @brief MilkDrop Visualizer patch: the drop punch transition shader.
++     * @return The punch shader, or a random soft transition if it failed to compile.
++     */
++    auto PunchTransition() -> std::shared_ptr<Shader>;
++
+ private:
+     /**
+      * @brief Compiles a single transition shader program.
+@@ -29,6 +35,7 @@
+     static auto CompileTransitionShader(const std::string& shaderBodyCode) -> std::shared_ptr<Shader>;
+ 
+     std::vector<std::shared_ptr<Shader>> m_transitionShaders; //!< Currently loaded and compiled transition shaders.
++    std::shared_ptr<Shader> m_punchTransition; //!< MilkDrop Visualizer patch: the drop punch (not in the random list).
+ 
+     std::random_device m_randomDevice; //!< Seed for the random number generator
+     std::mt19937 m_mersenneTwister; //!< Random engine to select shader
+--- a/src/libprojectM/Renderer/TransitionShaders/TransitionShaderBuiltInPunchGlsl330.frag
++++ b/src/libprojectM/Renderer/TransitionShaders/TransitionShaderBuiltInPunchGlsl330.frag
+@@ -0,0 +1,57 @@
++// MilkDrop Visualizer patch: the drop punch (used only when the app asks for it).
++// The numbers mirror the constants in foo_vis_milkdrop src/Core/VJDirectorCore.h
++// (kPunchSeconds, kPunchLeadInSeconds, kPunchZoom, kPunchBrightness, kPunchBlur);
++// change both together. The transition must run for kPunchSeconds.
++//
++// Before the switch point the old image zooms out from the centre while a radial
++// blur grows; at the switch point (on the kick) the new image appears enlarged,
++// brighter and blurred, then eases back to its normal size, brightness and focus.
++const float kPunchSwitch = 0.06 / 0.26;   // kPunchLeadInSeconds / kPunchSeconds
++const float kPunchZoom = 0.08;
++const float kPunchBrightness = 0.15;
++const float kPunchBlur = 0.10;            // blur streak length, fraction of the distance to the centre
++const float kPunchSamples = 12.0;
++
++// Mirrored texture coordinates: a shrunk image reflects at the edges instead of smearing them.
++vec2 punchMirror(in vec2 uv) {
++    return 1.0 - abs(1.0 - mod(uv, 2.0));
++}
++
++// Radial blur toward the centre: averages samples from uv to uv pulled in by blur.
++vec3 punchSample(in sampler2D image, in vec2 uv, in float blur, in float jitter) {
++    const vec2 centre = vec2(0.5);
++    if (blur <= 0.0) {
++        return texture(image, punchMirror(uv)).rgb;
++    }
++    vec3 colour = vec3(0.0);
++    for (float i = 0.0; i < kPunchSamples; i += 1.0) {
++        float t = (i + jitter) / kPunchSamples;
++        colour += texture(image, punchMirror(centre + (uv - centre) * (1.0 - blur * t))).rgb;
++    }
++    return colour / kPunchSamples;
++}
++
++void mainImage(out vec4 fragColor, in vec2 fragCoord) {
++    const vec2 centre = vec2(0.5);
++    vec2 uv = fragCoord / iResolution.xy;
++    float p = clamp(iProgressLinear, 0.0, 1.0);
++    // Per-pixel jitter hides the fixed number of blur samples.
++    float jitter = fract(sin(dot(fragCoord, vec2(12.9898, 78.233))) * 43758.5453);
++
++    if (p < kPunchSwitch) {
++        // Lead-in: ease in (accelerates into the kick).
++        float a = p / kPunchSwitch;
++        float e = a * a;
++        float scale = 1.0 - kPunchZoom * e;              // < 1: the image shrinks toward the centre
++        vec2 src = centre + (uv - centre) / scale;
++        fragColor = vec4(punchSample(iChannel0, src, kPunchBlur * e, jitter), 1.0);
++    } else {
++        // Settle: ease out (fast at the kick, gentle at the end).
++        float b = (p - kPunchSwitch) / (1.0 - kPunchSwitch);
++        float k = (1.0 - b) * (1.0 - b) * (1.0 - b);     // 1 at the kick, 0 at the end
++        float scale = 1.0 + kPunchZoom * k;              // > 1: the image starts enlarged
++        vec2 src = centre + (uv - centre) / scale;
++        vec3 colour = punchSample(iChannel1, src, kPunchBlur * k, jitter);
++        fragColor = vec4(colour * (1.0 + kPunchBrightness * k), 1.0);
++    }
++}

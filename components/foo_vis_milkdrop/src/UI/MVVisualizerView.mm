@@ -301,6 +301,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     BOOL _needsInitialLoad;
     BOOL _loadingSync;             // inside projectm_load_preset_file on the main thread
     double _blendOverride;         // > 0: blend seconds for the load in progress (structure follower)
+    BOOL _punchOverride;           // the load in progress is a drop: the punch transition (structure follower)
     vj::LoadTimeAverage _loadTimes; // recent preset load times: the hard-cut lead
     BOOL _following;               // the follower's state as last seen by this view's frame
     MVFadeOverlay _fade;           // dim and flash; lives with _pm (same context)
@@ -980,7 +981,9 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 - (void)mv_followStructure {
     if (_shutDown || g_mvShutDown.load()) return;
     MVStructureFollower *follower = [MVStructureFollower shared];
-    const vj::Decision d = [follower updateWithHardCutLead:_loadTimes.seconds()];
+    // Drops play the punch: asked early by the load time plus the punch lead-in, so
+    // the punch's switch point (not its start) lands on the drop.
+    const vj::Decision d = [follower updateWithHardCutLead:vj::punchHardCutLead(_loadTimes.seconds())];
     const BOOL following = follower.following;
     if (following != _following) {
         _following = following;
@@ -999,10 +1002,13 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     // preset of the current family. The shuffle and similar settings stay with
     // the timer and the keys.
     const int idx = d.newFamily ? _cycle->nextInOtherGroup() : _cycle->nextInSameGroup();
-    const BOOL smooth = d.action == vj::Action::Blend;
-    _blendOverride = smooth ? (d.longBlend ? vj::kLongBlendSeconds : MVBlendSeconds()) : 0;
-    [self mv_loadIndex:idx smooth:smooth];
+    // A drop (HardCut) is a short punch transition rather than a bare cut.
+    const BOOL punch = d.action == vj::Action::HardCut;
+    _blendOverride = punch ? vj::kPunchSeconds : d.longBlend ? vj::kLongBlendSeconds : MVBlendSeconds();
+    _punchOverride = punch;
+    [self mv_loadIndex:idx smooth:YES];
     _blendOverride = 0;
+    _punchOverride = NO;
 }
 
 #pragma mark - Window tracking
@@ -1319,9 +1325,12 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     projectm_set_soft_cut_duration(_pm, _blendOverride > 0 ? _blendOverride
                                         : _userBlend   ? milk::kUserBlendSeconds
                                                        : MVBlendSeconds());
+    // Set per load and cleared after it, so a failed load never leaves the punch for a later blend.
+    projectm_mv_set_next_transition_punch(_pm, _punchOverride && smooth);
     const uint64_t t0 = mach_absolute_time();
     projectm_load_preset_file(_pm, path.fileSystemRepresentation, smooth ? true : false);
     const double seconds = [self mv_secondsFromHostTicks:mach_absolute_time() - t0];
+    projectm_mv_set_next_transition_punch(_pm, false);
     _loadingSync = NO;
     _loadTimes.add(seconds);
     [[MVStructureFollower shared] noteLoadMilliseconds:seconds * 1000.0];

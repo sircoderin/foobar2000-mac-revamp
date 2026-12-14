@@ -482,6 +482,24 @@ void loadTimeAverage() {
     CHECK(a.seconds() == vj::kMaxHardCutLeadSeconds, "capped");
 }
 
+void punchLead() {
+    g_context = "punch lead";
+    CHECK(std::abs(vj::punchHardCutLead(0.03) - 0.09) < 1e-12, "load lead plus the lead-in");
+    CHECK(std::abs(vj::punchHardCutLead(vj::kMaxHardCutLeadSeconds) - 0.31) < 1e-12, "on top of the capped load lead");
+    // Swept with the punch lead, the cut decision for bar 100 comes kPunchLeadInSeconds
+    // earlier, so decision + load + lead-in (the switch point) lands on the drop.
+    vj::Director dir(testMap(), {}, true, 0);
+    const double load = 0.05, lead = vj::punchHardCutLead(load);
+    std::vector<Event> ev = sweep(dir, 0, endFrame(), lead);
+    const Event *big = firstWith(ev, vj::Reason::BiggestDrop);
+    CHECK(big != nullptr && big->d.action == vj::Action::HardCut, "biggest drop still a hard cut");
+    if (big) {
+        const double switchAt = big->position + load + vj::kPunchLeadInSeconds;
+        CHECK(switchAt >= 100 * kBar - 1e-9 && switchAt < 100 * kBar + kFrame, "switch point on barStart(100)");
+    }
+    CHECK(vj::kPunchLeadInSeconds < vj::kPunchSeconds, "switch point inside the punch");
+}
+
 } // namespace
 
 int main() {
@@ -495,6 +513,8 @@ int main() {
     CHECK(vj::kMaxFrameGapSeconds == 0.5 && vj::kStatusPhraseBars == 16, "frame gap, status phrase");
     CHECK(vj::kMaxHardCutLeadSeconds == 0.25, "hard-cut lead cap");
     CHECK(vj::kLoadTimeAverageCount == 5 && vj::kInitialLoadSeconds == 0.03, "load time average");
+    CHECK(vj::kPunchSeconds == 0.26 && vj::kPunchLeadInSeconds == 0.06, "punch timing");
+    CHECK(vj::kPunchZoom == 0.08f && vj::kPunchBrightness == 0.15f && vj::kPunchBlur == 0.10f, "punch look");
 
     trackStart();
     hardCuts();
@@ -510,6 +530,7 @@ int main() {
     firstDropAfterIntroEnd();
     repeats();
     manualChange();
+    punchLead();
     status();
     emptyMap();
     loadTimeAverage();
