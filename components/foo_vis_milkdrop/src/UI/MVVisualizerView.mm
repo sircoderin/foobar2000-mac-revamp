@@ -20,6 +20,7 @@
 #import "MVFadeOverlay.h"
 #import "../Integration/MVAudioFeed.h"
 #import "../Integration/MVConfig.h"
+#import "../Integration/MVDropMarks.h"
 #import "../Integration/MVTrackAnalyzer.h"
 #import "../Integration/MVStructureFollower.h"
 #import <QuartzCore/QuartzCore.h>
@@ -648,7 +649,17 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 - (void)keyDown:(NSEvent *)event {
     NSEventModifierFlags mods = event.modifierFlags &
         (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption);
-    if (!_isActiveRenderer || self.window.firstResponder != self || mods != 0 || !_cycle || _cycle->empty()) {
+    if (!_isActiveRenderer || self.window.firstResponder != self || mods != 0) {
+        [super keyDown:event];
+        return;
+    }
+    // M marks a drop; it works without presets.
+    if ([event.charactersIgnoringModifiers.lowercaseString isEqualToString:@"m"]) {
+        NSString *text = MVMarkDropNow();
+        if (text) [self mv_flashText:text];
+        return;
+    }
+    if (!_cycle || _cycle->empty()) {
         [super keyDown:event];
         return;
     }

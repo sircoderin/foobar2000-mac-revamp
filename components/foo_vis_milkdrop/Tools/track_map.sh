@@ -8,6 +8,11 @@
 # src/Core/). Developer tool: not part of the Xcode project or the release.
 #
 # Usage: Tools/track_map.sh <file>...
+#        Tools/track_map.sh --marks [marks-file]
+# --marks compares the drops marked with M in the visualizer (default
+# ~/Library/foobar2000-v2/milkdrop-drop-marks.tsv) with the detected drops: per
+# track the marks, drops, hits (mark within one bar of a drop), misses and
+# extra drops, then totals. Only subsong 0 of each marked track is analysed.
 # Needs ffmpeg (brew install ffmpeg) and clang++.
 
 set -euo pipefail
@@ -17,7 +22,7 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BIN="$PROJECT_DIR/build/tools/track_map"
 
 if [ $# -eq 0 ]; then
-    echo "Usage: $0 <file>..." >&2
+    echo "Usage: $0 <file>... | --marks [marks-file]" >&2
     exit 1
 fi
 if ! command -v ffmpeg >/dev/null 2>&1; then
@@ -40,6 +45,28 @@ if [ "$NEEDS_BUILD" -eq 1 ]; then
 fi
 
 STATUS=0
+if [ "$1" = "--marks" ]; then
+    MARKS="${2:-$HOME/Library/foobar2000-v2/milkdrop-drop-marks.tsv}"
+    if [ ! -f "$MARKS" ]; then
+        echo "ERROR: marks file not found: $MARKS" >&2
+        exit 1
+    fi
+    TOTALS="$(mktemp)"
+    trap 'rm -f "$TOTALS"' EXIT
+    PATHS="$("$BIN" --marks-paths "$MARKS")"
+    while IFS= read -r f; do
+        [ -z "$f" ] && continue
+        if [ ! -f "$f" ]; then
+            echo "== $f: not found" >&2
+            STATUS=1
+            continue
+        fi
+        ffmpeg -nostdin -v error -i "$f" -vn -ac 1 -ar 22050 -f f32le - | "$BIN" --marks "$MARKS" "$f" "$TOTALS" || STATUS=1
+    done <<< "$PATHS"
+    "$BIN" --marks-totals "$TOTALS"
+    exit $STATUS
+fi
+
 for f in "$@"; do
     if [ ! -f "$f" ]; then
         echo "== $f: not found" >&2

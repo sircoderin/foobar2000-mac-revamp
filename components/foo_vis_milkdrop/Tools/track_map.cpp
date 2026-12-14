@@ -11,15 +11,24 @@
 //  decodes with ffmpeg), so analyzeTrack runs at decimation factor 1.
 //  Usage: track_map <label> < samples.f32
 //
+//  Drop marks (the M key, src/Integration/MVDropMarks.mm), driven by track_map.sh --marks:
+//    track_map --marks-paths <marks>                 print the marked paths (subsong 0), one per line
+//    track_map --marks <marks> <path> <totals> < f32 compare that track's marks with its detected drops
+//    track_map --marks-totals <totals>               print the totals over all tracks
+//
 //  The per-bar highs density and the "quiet" mark are computed here from the
 //  same band energies the analysis uses (analysis_detail::computeFrames); the
 //  TrackMap itself carries only kick per bar.
 //
 
+#include "Core/DropMarksCore.h"
 #include "Core/TrackAnalysisCore.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <fstream>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -61,10 +70,84 @@ std::string mmss(double s) {
     return buf;
 }
 
+std::vector<milk::Mark> readMarks(const char *file) {
+    std::vector<milk::Mark> marks;
+    std::ifstream in(file);
+    std::string line;
+    while (std::getline(in, line)) {
+        milk::Mark m;
+        if (milk::parseMarkLine(line, m)) marks.push_back(m);
+    }
+    return marks;
+}
+
+int marksPaths(const char *file) {
+    std::ifstream probe(file);
+    if (!probe) {
+        fprintf(stderr, "track_map: cannot read %s\n", file);
+        return 1;
+    }
+    std::set<std::string> paths, skipped;
+    for (const milk::Mark &m : readMarks(file)) (m.subsong == 0 ? paths : skipped).insert(m.path);
+    for (const std::string &p : skipped)
+        if (!paths.count(p)) fprintf(stderr, "note: skipping %s (only marks on subsong > 0)\n", p.c_str());
+    for (const std::string &p : paths) printf("%s\n", p.c_str());
+    return 0;
+}
+
+int marksTotals(const char *file) {
+    std::ifstream in(file);
+    int marks = 0, hits = 0, misses = 0, extra = 0, tracks = 0, a, b, c, d;
+    while (in >> a >> b >> c >> d) { marks += a; hits += b; misses += c; extra += d; tracks++; }
+    printf("TOTALS: %d tracks, %d marks, %d hits, %d misses, %d extra drops\n", tracks, marks, hits, misses, extra);
+    return 0;
+}
+
+// Marks of one track against the detected drops; a hit is a mark within one bar of a drop.
+int marksForTrack(const char *marksFile, const char *path, const char *totalsFile) {
+    using namespace vj;
+    std::vector<double> marks;
+    for (const milk::Mark &m : readMarks(marksFile))
+        if (m.subsong == 0 && m.path == path) marks.push_back(m.seconds);
+    std::sort(marks.begin(), marks.end());
+    printf("== %s\n", path);
+    const std::vector<float> mono = readStdin();
+    if (mono.empty()) {
+        printf("   no audio\n\n");
+        return 1;
+    }
+    const TrackMap map = analyzeTrack(mono.data(), mono.size(), kRate, {});
+    const int n = (int)map.barStarts.size();
+    if (n < 2) {
+        printf("   no bars found\n\n");
+        return 1;
+    }
+    const double bar = (map.barStarts.back() - map.barStarts.front()) / (double)(n - 1);
+    std::vector<double> drops;
+    for (const Drop &d : map.drops) drops.push_back(map.barStart(d.bar));
+    const milk::MarkMatch r = milk::matchMarks(marks, drops, bar);
+
+    printf("   bar %.2f s (BPM %.1f)\n", bar, map.bpm);
+    printf("   marks:");
+    for (size_t i = 0; i < marks.size(); i++)
+        printf(" %s%s", milk::formatMmSs(marks[i]).c_str(), r.markDrop[i] >= 0 ? " [hit]" : " [miss]");
+    printf("\n   drops:");
+    if (drops.empty()) printf(" none");
+    for (size_t d = 0; d < drops.size(); d++)
+        printf(" %s%s", milk::formatMmSs(drops[d]).c_str(), r.dropMarked[d] ? "" : " [extra]");
+    printf("\n   hits %d, misses %d, extra drops %d\n\n", r.hits, r.misses, r.extraDrops);
+    if (std::ofstream out{totalsFile, std::ios::app})
+        out << marks.size() << ' ' << r.hits << ' ' << r.misses << ' ' << r.extraDrops << '\n';
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
     using namespace vj;
+    if (argc == 3 && std::string(argv[1]) == "--marks-paths") return marksPaths(argv[2]);
+    if (argc == 3 && std::string(argv[1]) == "--marks-totals") return marksTotals(argv[2]);
+    if (argc == 5 && std::string(argv[1]) == "--marks") return marksForTrack(argv[2], argv[3], argv[4]);
     const char *label = argc > 1 ? argv[1] : "stdin";
     if (decimationFactor(kRate) != 1) {
         fprintf(stderr, "track_map: %g Hz does not analyse at factor 1\n", kRate);
