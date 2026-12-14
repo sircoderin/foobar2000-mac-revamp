@@ -113,6 +113,17 @@ Playback position handling: a gap of more than 0.5 s between frames, or any back
 nothing fires for what was jumped over and drops already passed do not cut. Backward steps under 50 ms are reporting
 jitter and are held at the last position.
 
+## Slow presets
+
+The visualizer draws on the main thread, so a heavy preset (20-30 ms a frame, mostly `BlurTexture::Update` and
+`CustomShape::Draw`) stutters the rest of the UI. `SlowPresetCore.h` times `projectm_opengl_render_frame` (CPU wall
+time) on steady frames only: Render state, no blend or punch running, no resize, 0.5 s after the load, each frame
+capped at 50 ms. When the average stays over 12 ms for 2 s, the preset goes on a stored list (paths relative to the
+symlink-resolved preset folder, because the folder scan returns resolved paths) and is excluded alongside presets with
+missing textures. If both lists together would exclude every preset, only the missing-texture list is applied.
+Sustained outside CPU or GPU load (a build, another heavy app) can push ordinary presets over the budget and mark them
+slow; "Forget slow presets" in Preferences clears the list.
+
 ## Tuning with `Tools/track_map.sh`
 
 A developer tool, not in the Xcode project or the release. It decodes each file with ffmpeg to mono 22050 Hz float

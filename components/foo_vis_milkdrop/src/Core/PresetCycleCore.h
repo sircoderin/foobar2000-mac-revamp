@@ -254,6 +254,22 @@ struct PresetCycle {
         return current_;
     }
 
+    // Makes the next usable preset after idx current (idx itself when it is the only one),
+    // without marking anything failed. -1 when idx is out of range or nothing is usable.
+    int stepToUsable(int idx) {
+        int n = (int)paths_.size();
+        if (idx < 0 || idx >= n) return -1;
+        for (int k = 1; k <= n; k++) {
+            int i = (idx + k) % n;
+            if (!failed_[i]) {
+                current_ = i;
+                history_.clear();
+                return current_;
+            }
+        }
+        return -1;
+    }
+
     // Marks failedIndex as failed and moves to the next non-failed index after it.
     int skipFailed(int failedIndex) {
         if (failedIndex >= 0 && failedIndex < (int)paths_.size()) failed_[failedIndex] = loadFailed_[failedIndex] = true;

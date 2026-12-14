@@ -85,6 +85,7 @@ struct ScanResult {
     std::vector<uint64_t> stored;                      // shown hashes from the file
     std::vector<bool> missingTextures;                 // per path: samples an image that isn't installed
     std::vector<float> features;                       // normalised table, only when requested
+    std::string resolvedFolder;                        // the folder with symlinks resolved (as the paths are)
 };
 
 // Reads a preset whole (capped) into buf; false when unreadable.
@@ -308,6 +309,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     vj::LoadTimeAverage _loadTimes; // recent preset load times: the hard-cut lead
     BOOL _following;               // the follower's state as last seen by this view's frame
     std::vector<bool> _missingTextures; // per _cycle index, from the scan (OR-ed with the slow list)
+    std::vector<std::string> _cycleFolders; // folder behind _cycle: symlink-resolved, then as configured
 
     // Slow presets (main thread, layer draws included)
     milk::DrawTimer _drawTimer;    // the current preset's draw times; reset on each load
@@ -1019,14 +1021,24 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
 // A locked preset stays on screen; it is skipped from the next change on.
 - (void)mv_skipSlowPreset:(NSString *)path ms:(double)ms {
     if (_shutDown || g_mvShutDown.load() || !_cycle || _cycle->empty()) return;
-    if (![path isEqualToString:_currentPresetPath ?: @""]) return;   // already moved on
     const int slowIdx = _cycle->indexOf(path.UTF8String ?: "");
-    const std::string rel = milk::relativePresetPath(path.UTF8String ?: "", _scannedFolder.UTF8String ?: "");
-    if (slowIdx < 0 || rel.empty()) return;
+    if (slowIdx < 0) return;   // a rescan replaced the list
+    const std::string rel = milk::presetPathInFolders(path.UTF8String ?: "", _cycleFolders);
+    if (rel.empty()) {
+        static BOOL loggedNoRelative = NO;
+        if (!loggedNoRelative && !g_mvShutDown.load()) {
+            loggedNoRelative = YES;
+            FB2K_console_formatter() << "[MilkDrop Visualizer] Slow preset outside the preset folder, not remembered: "
+                                     << path.UTF8String;
+        }
+        return;
+    }
+    // A load that landed in between only cancels the change; the verdict is still recorded.
+    const BOOL showing = [path isEqualToString:_currentPresetPath ?: @""];
     // Pick the next preset while the slow one is still current, as any change would.
     MVStructureFollower *follower = [MVStructureFollower shared];
     const BOOL following = follower.following;
-    const BOOL change = !g_presetLocked;
+    const BOOL change = showing && !g_presetLocked;
     int idx = change ? (following ? _cycle->nextInSameGroup() : _cycle->next()) : -1;
     MVAddSlowPreset([NSString stringWithUTF8String:rel.c_str()] ?: @"");   // posts the change: every view re-applies
     [self mv_applyExclusions];
@@ -1040,15 +1052,13 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     if (following) [follower noteManualChange];
 }
 
-// Missing textures OR the stored slow list -> the cycle's exclusions. Returns the count
-// (0 when nothing is excluded or the flags were ignored because nothing would be left).
+// Missing textures OR the stored slow list -> the cycle's exclusions (the missing-texture
+// ones alone when together they would exclude everything). Returns the count.
 - (size_t)mv_applyExclusions {
     if (!_cycle || !_scanPaths || _missingTextures.size() != _cycle->size()) return 0;
     std::vector<std::string> slow;
     for (NSString *rel in MVSlowPresets()) slow.push_back(rel.UTF8String ?: "");
-    const std::vector<bool> flags =
-        milk::combineExclusions(_missingTextures, milk::slowFlags(*_scanPaths, _scannedFolder.UTF8String ?: "", slow));
-    return _cycle->setExcluded(flags);
+    return milk::applyPresetExclusions(*_cycle, _missingTextures, milk::slowFlags(*_scanPaths, _cycleFolders, slow));
 }
 
 // Main thread, once per frame while this view renders (Render state, active renderer):
@@ -1204,6 +1214,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
         std::string folderUTF8 = folder.UTF8String ?: "";
         r->hashes = milk::presetPathHashes(*r->paths, folderUTF8);
         r->folderHash = milk::fnv1a64(folderUTF8);
+        r->resolvedFolder = [root URLByResolvingSymlinksInPath].path.UTF8String ?: "";
         NSData *file = [NSData dataWithContentsOfFile:shownPath];
         if (file.length) milk::deserializeShown(std::string((const char *)file.bytes, file.length), r->folderHash, r->stored);
 
@@ -1237,6 +1248,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     _cycle = std::make_unique<milk::PresetCycle>(*sorted, seed);
     _scanPaths = sorted;
     _missingTextures = r->missingTextures;
+    _cycleFolders = {r->resolvedFolder, folder.UTF8String ?: ""};
     const size_t skipped = [self mv_applyExclusions];
     const size_t missing = (size_t)std::count(_missingTextures.begin(), _missingTextures.end(), true);
     if (skipped > 0 && missing > 0)
@@ -1282,7 +1294,7 @@ static void MVPresetSwitchRequested(bool isHardCut, void *userData) {
     int last = _cycle->indexOf(g_sharedPreset.UTF8String ?: "");
     int idx;
     if (last >= 0 && _cycle->setCurrent(last)) idx = last;
-    else if (last >= 0 && _cycle->isExcluded(last)) idx = _cycle->skipFailed(last);   // next usable one
+    else if (last >= 0 && _cycle->isExcluded(last)) idx = _cycle->stepToUsable(last);   // next usable one, not a failure
     else idx = _cycle->startPick();   // first load of this run (or a new folder): not shown before
     if (!_pm || !_isActiveRenderer) {
         _needsInitialLoad = YES;   // the first layer draw creates projectM and loads it

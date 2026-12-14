@@ -15,6 +15,9 @@
 #include <string>
 #include <vector>
 
+#include "PresetCycleCore.h"
+#include "ShownStoreCore.h"
+
 namespace milk {
 
 constexpr double kSlowWarmupSeconds = 0.5;      // frames this soon after a preset load are ignored
@@ -88,12 +91,15 @@ inline std::string drawLine(double ms) {
     return buf;
 }
 
-// fullPath relative to folder ("a/b.milk"); "" when it is not inside folder.
-inline std::string relativePresetPath(const std::string &fullPath, std::string folder) {
-    while (folder.size() > 1 && folder.back() == '/') folder.pop_back();
-    if (folder.empty() || fullPath.size() <= folder.size() + 1) return "";
-    if (fullPath.compare(0, folder.size(), folder) != 0 || fullPath[folder.size()] != '/') return "";
-    return fullPath.substr(folder.size() + 1);
+// fullPath relative to the first of folders that holds it ("a/b.milk"); "" when none does.
+// The view passes the symlink-resolved preset folder first (what the scan returns), then
+// the folder as configured.
+inline std::string presetPathInFolders(const std::string &fullPath, const std::vector<std::string> &folders) {
+    for (const std::string &f : folders) {
+        std::string rel = presetPathInFolder(fullPath, f);
+        if (!rel.empty()) return rel;
+    }
+    return "";
 }
 
 // Newline-separated stored list -> entries in order, blank lines, CRs and duplicates dropped.
@@ -126,13 +132,14 @@ inline std::string addToSlowList(const std::string &stored, const std::string &r
     return out;
 }
 
-// Per preset path: listed as slow (by its path relative to folder).
-inline std::vector<bool> slowFlags(const std::vector<std::string> &paths, const std::string &folder,
+// Per preset path: listed as slow (by its path relative to the preset folder, see
+// presetPathInFolders).
+inline std::vector<bool> slowFlags(const std::vector<std::string> &paths, const std::vector<std::string> &folders,
                                    const std::vector<std::string> &slowList) {
     std::vector<bool> flags(paths.size(), false);
     if (slowList.empty()) return flags;
     for (size_t i = 0; i < paths.size(); i++) {
-        const std::string rel = relativePresetPath(paths[i], folder);
+        const std::string rel = presetPathInFolders(paths[i], folders);
         flags[i] = !rel.empty() && std::find(slowList.begin(), slowList.end(), rel) != slowList.end();
     }
     return flags;
@@ -143,6 +150,17 @@ inline std::vector<bool> combineExclusions(const std::vector<bool> &a, const std
     std::vector<bool> out = a;
     for (size_t i = 0; i < out.size() && i < b.size(); i++) out[i] = out[i] || b[i];
     return out;
+}
+
+// Excludes missing-texture OR slow presets. When together they would leave nothing
+// usable (setExcluded rejects that), the missing-texture flags alone apply, so broken
+// presets never become pickable (also on a fresh cycle with no earlier flags).
+inline size_t applyPresetExclusions(PresetCycle &cycle, const std::vector<bool> &missing,
+                                    const std::vector<bool> &slow) {
+    const std::vector<bool> combined = combineExclusions(missing, slow);
+    const size_t n = cycle.setExcluded(combined);
+    if (n > 0 || std::find(combined.begin(), combined.end(), true) == combined.end()) return n;
+    return cycle.setExcluded(missing);
 }
 
 } // namespace milk

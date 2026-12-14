@@ -127,11 +127,17 @@ int main() {
     }
     {
         g_context = "relative path";
-        CHECK(milk::relativePresetPath("/p/presets/a/b.milk", "/p/presets") == "a/b.milk", "inside");
-        CHECK(milk::relativePresetPath("/p/presets/a/b.milk", "/p/presets/") == "a/b.milk", "trailing slash");
-        CHECK(milk::relativePresetPath("/p/presets2/b.milk", "/p/presets").empty(), "sibling folder");
-        CHECK(milk::relativePresetPath("/q/b.milk", "/p/presets").empty(), "outside");
-        CHECK(milk::relativePresetPath("/p/presets", "/p/presets").empty(), "the folder itself");
+        CHECK(milk::presetPathInFolder("/p/presets/a/b.milk", "/p/presets") == "a/b.milk", "inside");
+        CHECK(milk::presetPathInFolder("/p/presets/a/b.milk", "/p/presets/") == "a/b.milk", "trailing slash");
+        CHECK(milk::presetPathInFolder("/p/presets2/b.milk", "/p/presets").empty(), "sibling folder");
+        CHECK(milk::presetPathInFolder("/q/b.milk", "/p/presets").empty(), "outside");
+        CHECK(milk::presetPathInFolder("/p/presets", "/p/presets").empty(), "the folder itself");
+        CHECK(milk::presetRelativePath("/q/b.milk", "/p/presets") == "/q/b.milk", "shown store keeps its full-path fallback");
+        // The scan returns symlink-resolved paths (/tmp -> /private/tmp): the resolved folder first.
+        const std::vector<std::string> folders = {"/private/tmp/presets", "/tmp/presets"};
+        CHECK(milk::presetPathInFolders("/private/tmp/presets/a.milk", folders) == "a.milk", "resolved folder");
+        CHECK(milk::presetPathInFolders("/tmp/presets/a.milk", folders) == "a.milk", "as-given folder");
+        CHECK(milk::presetPathInFolders("/elsewhere/a.milk", folders).empty(), "in neither");
     }
     {
         g_context = "list";
@@ -148,10 +154,12 @@ int main() {
     {
         g_context = "flags";
         std::vector<std::string> paths = {"/f/a.milk", "/f/s/b.milk", "/f/c.milk"};
-        auto f = milk::slowFlags(paths, "/f", {"s/b.milk", "gone.milk"});
+        auto f = milk::slowFlags(paths, {"/f"}, {"s/b.milk", "gone.milk"});
         CHECK(f.size() == 3 && !f[0] && f[1] && !f[2], "listed relative paths flagged");
-        auto moved = milk::slowFlags({"/g/a.milk", "/g/s/b.milk"}, "/g", {"s/b.milk"});
+        auto moved = milk::slowFlags({"/g/a.milk", "/g/s/b.milk"}, {"/g"}, {"s/b.milk"});
         CHECK(moved.size() == 2 && moved[1], "a moved folder keeps the list");
+        auto resolved = milk::slowFlags({"/private/tmp/p/s/b.milk"}, {"/private/tmp/p", "/tmp/p"}, {"s/b.milk"});
+        CHECK(resolved.size() == 1 && resolved[0], "symlink-resolved scan paths still match");
         auto c = milk::combineExclusions({true, false, false}, {false, true, false});
         CHECK(c.size() == 3 && c[0] && c[1] && !c[2], "missing textures OR slow");
         auto d = milk::combineExclusions({true, false}, {});
@@ -178,6 +186,31 @@ int main() {
         CHECK(q.isExcluded(0) && !q.isExcluded(1), "the previous exclusions stay");
         int n = q.next();
         CHECK(n == 1 || n == 2, "still cycles the usable ones");
+    }
+    {
+        g_context = "fresh cycle, everything excluded";
+        // Launch: missing textures + slow cover every preset. The texture exclusions must hold.
+        milk::PresetCycle q({"/f/a.milk", "/f/b.milk", "/f/c.milk"}, 1);
+        CHECK_EQ(milk::applyPresetExclusions(q, {true, false, false}, {false, true, true}), 1,
+                 "falls back to the missing-texture flags");
+        CHECK(q.isExcluded(0) && !q.isExcluded(1) && !q.isExcluded(2), "only the missing one excluded");
+        CHECK(!q.setCurrent(0), "broken-texture preset not pickable");
+        CHECK_EQ(milk::applyPresetExclusions(q, {true, false, false}, {false, true, false}), 2, "combined when usable");
+        CHECK(q.isExcluded(1), "slow one excluded");
+        CHECK_EQ(milk::applyPresetExclusions(q, {false, false, false}, {}), 0, "nothing to exclude");
+        CHECK(q.setCurrent(0), "everything usable again");
+    }
+    {
+        g_context = "step to usable";
+        milk::PresetCycle q({"/f/a.milk", "/f/b.milk", "/f/c.milk", "/f/d.milk"}, 1);
+        q.setExcluded({false, true, false, false});
+        CHECK_EQ(q.stepToUsable(1), 2, "next usable after an excluded preset");
+        CHECK_EQ(q.current(), 2, "made current");
+        q.setExcluded({false, false, false, false});
+        CHECK(q.setCurrent(1), "not marked as a load failure");
+        q.setExcluded({true, true, true, false});
+        CHECK_EQ(q.stepToUsable(3), 3, "wraps to itself when it is the only usable one");
+        CHECK_EQ(q.stepToUsable(9), -1, "out of range");
     }
     {
         g_context = "cycle load failures stay failed";

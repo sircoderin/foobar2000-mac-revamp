@@ -28,13 +28,20 @@ inline uint64_t fnv1a64(const std::string &s) {
     return h;
 }
 
-// Path below folder ("Category/Style/x.milk"); the full path when it is not inside it.
-inline std::string presetRelativePath(const std::string &full, const std::string &folder) {
+// Path below folder ("Category/Style/x.milk"); "" when it is not inside it (a sibling
+// folder sharing the prefix, the folder itself, anything outside).
+inline std::string presetPathInFolder(const std::string &full, const std::string &folder) {
     std::string f = folder;
     while (f.size() > 1 && f.back() == '/') f.pop_back();
     if (!f.empty() && full.size() > f.size() + 1 && full.compare(0, f.size(), f) == 0 && full[f.size()] == '/')
         return full.substr(f.size() + 1);
-    return full;
+    return "";
+}
+
+// Path below folder; the full path when it is not inside it (shown-set hashing).
+inline std::string presetRelativePath(const std::string &full, const std::string &folder) {
+    std::string rel = presetPathInFolder(full, folder);
+    return rel.empty() ? full : rel;
 }
 
 inline std::vector<uint64_t> presetPathHashes(const std::vector<std::string> &paths, const std::string &folder) {
