@@ -13,6 +13,13 @@
 
 NSString *const MVInputDevicesDidChangeNotification = @"MVInputDevicesDidChangeNotification";
 
+dispatch_queue_t MVCoreAudioListenerQueue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = dispatch_queue_create("foo_vis_milkdrop.coreaudio-listeners", DISPATCH_QUEUE_SERIAL); });
+    return queue;
+}
+
 namespace {
 
 const AudioObjectPropertyAddress kDevicesAddress = {
@@ -120,8 +127,10 @@ void postDevicesChanged() {
                         object:nil
                          queue:[NSOperationQueue mainQueue]
                     usingBlock:^(NSNotification *) { [weakSelf refreshAccess]; }];
-        _listener = ^(UInt32, const AudioObjectPropertyAddress *) { [weakSelf refreshDevices]; };
-        if (AudioObjectAddPropertyListenerBlock(kAudioObjectSystemObject, &kDevicesAddress, dispatch_get_main_queue(),
+        _listener = ^(UInt32, const AudioObjectPropertyAddress *) {
+            dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf refreshDevices]; });
+        };
+        if (AudioObjectAddPropertyListenerBlock(kAudioObjectSystemObject, &kDevicesAddress, MVCoreAudioListenerQueue(),
                                                 _listener) != noErr)
             _listener = nil;
     }
@@ -188,7 +197,7 @@ void postDevicesChanged() {
         _activeObserver = nil;
     }
     if (_listener) {
-        AudioObjectRemovePropertyListenerBlock(kAudioObjectSystemObject, &kDevicesAddress, dispatch_get_main_queue(),
+        AudioObjectRemovePropertyListenerBlock(kAudioObjectSystemObject, &kDevicesAddress, MVCoreAudioListenerQueue(),
                                                _listener);
         _listener = nil;
     }

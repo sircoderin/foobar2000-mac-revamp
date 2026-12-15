@@ -1,5 +1,12 @@
 # MilkDrop Visualizer Changelog
 
+## [1.2.1] - 2026-12-15
+
+- **Input device**: foobar2000 no longer freezes when the device the visualizer listens to disappears (for example when BlackHole is uninstalled or its driver reloads).
+
+#### Technical
+- **Listeners**: Core Audio property listeners run on a private serial queue that only forwards to the main queue; on the main queue, removing the device's IsAlive listener from inside its own delivery deadlocked in `AudioObjectRemovePropertyListenerBlock`.
+
 ## [1.2.0] - 2026-12-14
 
 - **Input device**: While foobar2000 is paused or stopped, the visualizer can listen to an input device such as BlackHole 2ch, so Spotify, SoundCloud or any other app drives it, with presets on the timer and beat settings; foobar2000 playback always wins and keeps following the structure.

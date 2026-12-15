@@ -14,6 +14,12 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+// The queue every Core Audio property listener in this component is registered on. Core Audio waits for a
+// listener block to return, and AudioObjectRemovePropertyListenerBlock waits for a block that is running or
+// queued. A listener on the main queue therefore deadlocks when the main thread removes it during a delivery
+// (a device vanishing fires one). Listener blocks on this queue only dispatch_async their work to the main queue.
+dispatch_queue_t MVCoreAudioListenerQueue(void);
+
 // Posted (main thread, no userInfo) when the device list or the microphone access state changes.
 extern NSString *const MVInputDevicesDidChangeNotification;
 

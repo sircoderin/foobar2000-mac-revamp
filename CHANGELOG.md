@@ -2,6 +2,10 @@
 
 All five components are released from this repo. Each has its own detailed `CHANGELOG.md` under `components/`.
 
+## 2026-12-15
+
+- **MilkDrop Visualizer** 1.2.1: foobar2000 no longer freezes when the input device the visualizer listens to disappears.
+
 ## 2026-12-14
 
 - **MilkDrop Visualizer** 1.2.0: while foobar2000 is paused or stopped, the visualizer can listen to an input device such as BlackHole, so Spotify or SoundCloud drive it on the timer; chosen from a "Listen:" button on the visualizer or in Preferences.

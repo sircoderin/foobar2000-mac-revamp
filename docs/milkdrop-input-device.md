@@ -18,8 +18,12 @@ The microphone permission is asked through `AVCaptureDevice requestAccessForMedi
 
 ## Device list and liveness
 
-- The list (devices with at least one input channel in the input-scope stream configuration) is refreshed by a `kAudioHardwarePropertyDevices` listener block on the main queue.
+- The list (devices with at least one input channel in the input-scope stream configuration) is refreshed by a `kAudioHardwarePropertyDevices` listener block.
 - The open device has a `kAudioDevicePropertyDeviceIsAlive` listener. When it dies the unit is closed and the UID is marked dead. A driver reload (BlackHole after a coreaudiod restart) can bring the device back with the same UID and name and a new `AudioObjectID`, with no visible change to the list, so a list notification alone can't be relied on. While a dead UID is still wanted, a 2 s main-queue timer re-checks whether the UID resolves to a device whose IsAlive reads 1, and reopens it.
+
+## Listener queue
+
+Core Audio waits for a property listener block to return, and `AudioObjectRemovePropertyListenerBlock` waits for a delivery of that listener that is running or queued. With the main queue as the listener queue, removing the listener on the main thread during a delivery hangs foobar2000 for good: 1.2.0 did exactly that when the listened-to device died (IsAlive listener → close → remove the same listener; seen when BlackHole was uninstalled). Every listener is therefore registered on `MVCoreAudioListenerQueue()`, a private serial queue whose blocks only `dispatch_async` their work to the main queue. Remove a listener with the same queue it was added with.
 
 ## When the device is open
 

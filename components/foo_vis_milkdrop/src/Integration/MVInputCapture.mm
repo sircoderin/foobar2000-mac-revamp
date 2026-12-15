@@ -421,8 +421,10 @@ const AudioObjectPropertyAddress kAliveAddress = {
 
     __weak MVInputCapture *weakSelf = self;
     const AudioObjectID watched = device;
-    _aliveListener = ^(UInt32, const AudioObjectPropertyAddress *) { [weakSelf mv_aliveChanged:watched]; };
-    if (AudioObjectAddPropertyListenerBlock(device, &kAliveAddress, dispatch_get_main_queue(), _aliveListener) != noErr)
+    _aliveListener = ^(UInt32, const AudioObjectPropertyAddress *) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf mv_aliveChanged:watched]; });
+    };
+    if (AudioObjectAddPropertyListenerBlock(device, &kAliveAddress, MVCoreAudioListenerQueue(), _aliveListener) != noErr)
         _aliveListener = nil;
 
     _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
@@ -441,7 +443,7 @@ const AudioObjectPropertyAddress kAliveAddress = {
         _timer = nil;
     }
     if (_aliveListener) {
-        AudioObjectRemovePropertyListenerBlock(_openDeviceID, &kAliveAddress, dispatch_get_main_queue(), _aliveListener);
+        AudioObjectRemovePropertyListenerBlock(_openDeviceID, &kAliveAddress, MVCoreAudioListenerQueue(), _aliveListener);
         _aliveListener = nil;
     }
     if (_context) {
